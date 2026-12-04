@@ -11,7 +11,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "2.2.1"
-LOCALES = ("en", "ru", "zh-CN")
+LOCALES = ("en", "ru")
 # Each public module belongs to one reading topic and one editorial glossary.
 TOPICS = {
     "generation": ("market", ("config", "generation", "models", "streaming", "registry")),
@@ -166,7 +166,8 @@ def OutputFiles(catalog: dict) -> dict[Path, str]:
 
 
 def CheckCopy(catalog: dict) -> None:
-    """Check all three translations for every release declaration and its parameters."""
+    """Require copy in both supported languages for every release declaration and parameter."""
+
     domains = {module["domain"] for module in catalog["modules"].values()}
     copies = {domain: json.loads((ROOT / f"_data/api_copy/{domain}.json").read_text(encoding="utf-8"))
               for domain in domains}
@@ -200,9 +201,18 @@ def Main() -> int:
         catalog = json.loads((ROOT / "_data/api_2_2_1.json").read_text(encoding="utf-8"))
     else:
         catalog = Inventory(PackageSources(options.package))
+
     CheckCopy(catalog)
+    generated = OutputFiles(catalog)
+    version_dir = ROOT / "api" / VERSION
+    unexpected_routes = set(version_dir.rglob("*.html")) - generated.keys()
+
+    for path in sorted(unexpected_routes):
+        print(f"Unexpected API route: {path.relative_to(ROOT)}")
+
     stale = []
-    for path, content in OutputFiles(catalog).items():
+
+    for path, content in generated.items():
         if path.exists() and path.read_text(encoding="utf-8") == content:
             continue
         if options.check or options.check_copy:
@@ -212,7 +222,8 @@ def Main() -> int:
             path.write_text(content, encoding="utf-8")
     for path in stale:
         print(f"Out of date: {path}")
-    return int(bool(stale))
+
+    return int(bool(stale or unexpected_routes))
 
 
 if __name__ == "__main__":

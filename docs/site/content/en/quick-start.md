@@ -140,4 +140,4 @@ round-trip checks and strategy-tester settings belong to a separate integration
 test. Real-tick testing requires a separate tick history.
 [MQL5 guide to custom-symbol history](https://www.mql5.com/en/book/advanced/custom_symbols/custom_symbols_rates)
 
-[Русский](../ru/quick-start.md) · [简体中文](../zh-CN/quick-start.md)
+[Русский](../ru/quick-start.md)

@@ -44,4 +44,4 @@ python -I -m pricegenerator chart prices.csv --output chart.svg --no-view
 
 В отчёте проверки должно быть 240 строк с минутным интервалом. В одном и том же окружении файлы `prices.csv` и `replay.csv` должны совпасть побайтно. Откройте `chart.html` и выберите **Bollinger bands**. Переключатели индикаторов добавляет флаг `--analysis`. В Python ему соответствует `analysis=True`. [Как выглядят команды и результат в версии 2.0 (GIF)](https://fuzzy-technologies.com/PriceGenerator/docs/assets/pricegenerator-cli-demo.gif)
 
-[English](../en/migrate-to-2-1.md) · [简体中文](../zh-CN/migrate-to-2-1.md)
+[English](../en/migrate-to-2-1.md)

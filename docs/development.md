@@ -63,11 +63,12 @@ It also checks source alignment for tables in all tracked Markdown files.
 Run `python tools/markdown_tables.py` to check alignment on its own, or
 `python tools/markdown_tables.py --write` to apply the same formatter locally.
 
-The shared gate also checks that each localized source route has English,
-Russian and Simplified Chinese pages, that each page links to the other
-translations and that relative Markdown link and image targets exist in the
-checkout. Run `python -m tools.documentation_links` on its own. External URLs
-and heading fragments are outside this source check.
+English is the original documentation and the default Pages language. Russian
+is the adaptation. The shared gate checks that every guide has English and
+Russian pages, that each page links to its counterpart and that relative
+Markdown link and image targets exist in the checkout. Run
+`python -m tools.documentation_links` on its own. External URLs and heading
+fragments are outside this source check.
 
 The source gate enforces coverage floors of 95% for the lifecycle parser and
 90% for the package, calculated from statements and branches. The PR workflow runs it on
@@ -82,7 +83,7 @@ The [2.2.1 Python API reference](https://fuzzy-technologies.com/PriceGenerator/a
 documents both the package-level imports and module-qualified APIs. The versioned URLs identify
 the release. The corresponding `/api/latest/` URLs follow the current edition.
 
-Edit the English, Russian and Simplified Chinese descriptions in `_data/api_copy/`.
+Edit the English and Russian descriptions in `_data/api_copy/`.
 The catalog and routes are generated from the Python files at Git tag `v2.2.1`.
 Run the following from the repository root with the release tag available:
 
@@ -93,7 +94,8 @@ python tools/check_api_site.py _site
 ```
 
 Run `python tools/api_reference.py` to regenerate the inventory and routes. The source quality gate checks translations and routes even in a shallow checkout.
-The last command checks the rendered pages and link targets. For a local view of the root
+The last command checks the rendered pages, language metadata and link targets.
+For a local view of the root
 exports in a development checkout, install `.[docs]`, run `python PDocBuilder.py` and
 open `build/docs-api/pricegenerator.html`.
 

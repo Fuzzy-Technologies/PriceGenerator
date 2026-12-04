@@ -97,4 +97,4 @@ PriceGenerator записывает CSV в UTF-8. Первая строка — 
 
 После загрузки выгрузите несколько баров обратно из терминала и сверьте время, OHLC и объём с исходным CSV. Для режима тестера «Каждый тик на основе реальных тиков» понадобится история тиков. [CustomRatesReplace](https://www.mql5.com/ru/docs/customsymbols/customratesreplace) · [История пользовательского символа](https://www.mql5.com/ru/book/advanced/custom_symbols/custom_symbols_rates)
 
-[English](../en/quick-start.md) · [简体中文](../zh-CN/quick-start.md)
+[English](../en/quick-start.md)

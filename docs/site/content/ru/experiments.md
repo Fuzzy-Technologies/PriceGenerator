@@ -112,4 +112,4 @@ python -I tools/experiment_bundle.py verify pg-experiment
 
 В одном ряду может быть до **1 млн свечей**. В одном эксперименте Монте-Карло допустимы от 2 до 10 000 траекторий и **до 1 млн свечей суммарно**. Например, для 32 траекторий предел составляет 31 250 свечей на каждую. Чтобы повторить замер у себя, скачайте скрипт и выполните `python -I measure_generation.py 1000000` в окружении с версией 2.2.1. [Скрипт замера](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Время всех запусков и контрольные суммы CSV (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
 
-[English](../en/experiments.md) · [简体中文](../zh-CN/experiments.md)
+[English](../en/experiments.md)

@@ -58,33 +58,3 @@ ru:
   charts: Построение и экспорт графиков
   chart-types: Типы данных для графика
   cli: Вызов команд из Python
-zh-CN:
-  title: Python API 参考手册
-  open: 查阅 Python API 手册
-  intro: "从生成可复现的 K 线开始，也可以直接查找成交量分析、行情模拟或绘图函数。按主题浏览，或输入 Python 名称和金融术语搜索。"
-  search: 搜索 API
-  placeholder: 函数名或金融术语
-  empty: 未找到匹配项
-  topics: 手册目录
-  index: 概览
-  contents: 本页目录
-  examples: Python 示例
-  example_note: 示例生成 120 根一小时 K 线。在相同的软件环境下，使用同一组参数和随机种子即可复现这段行情。
-  shortcuts: 常用导入方式
-  imports: 也可通过以下名称访问
-  source: 查看源码
-  params: 参数
-  fields: 字段
-  constants: 模块常量
-  version_label: 已安装的软件包版本
-  logo_alt: Alice 与模拟价格走势图
-  generation: 生成 K 线
-  market-data: 校验、保存与重放 OHLCV 数据
-  alternative-models: 分块自助法与自定义情景
-  analysis: 行情统计分析
-  monte-carlo: 蒙特卡洛价格路径
-  calibration: 模型校准与行情对比
-  indicators: 技术指标
-  charts: 绘制与导出图表
-  chart-types: 图表数据类型
-  cli: 在 Python 中调用命令行入口

@@ -25,6 +25,7 @@ class Page(HTMLParser):
         self.ids = Counter()
         self.links = []
         self.locales = {}
+        self.alternates = {}
         self.language = ""
         self.definitions = []
         self.canonical = ""
@@ -43,6 +44,10 @@ class Page(HTMLParser):
                 self.locales[values["data-locale"]] = values["href"]
         elif tag == "link" and values.get("rel") == "canonical":
             self.canonical = values["href"]
+
+        elif tag == "link" and values.get("rel") == "alternate" and "hreflang" in values:
+            self.alternates[values["hreflang"]] = values["href"]
+
         elif tag == "html":
             self.language = values.get("lang", "")
         elif tag == "dd":
@@ -75,6 +80,11 @@ def CheckSite(site: Path) -> None:
             cache[route] = Page(path)
         return cache[route]
 
+    default_api = f"{ORIGIN}{BASE}/api/{VERSION}/en/"
+
+    for alias in ("/api/", "/api/latest/", f"/api/{VERSION}/"):
+        assert Read(BASE + alias).canonical == default_api, alias
+
     catalog = json.loads((ROOT / "_data/api_2_2_1.json").read_text(encoding="utf-8"))
     seen_links = set()
     pages = 0
@@ -85,9 +95,9 @@ def CheckSite(site: Path) -> None:
             route = root + suffix
             page = Read(route)
             assert page.canonical == ORIGIN + route and page.language == language, route
-            assert set(page.locales) == set(LOCALES), route
-            assert all(page.locales[lang] == f"{BASE}/api/{VERSION}/{lang.lower()}/{suffix}"
-                       for lang in LOCALES), route
+            switches = {lang: f"{BASE}/api/{VERSION}/{lang.lower()}/{suffix}" for lang in LOCALES}
+            assert page.locales == switches, route
+            assert page.alternates == {lang: ORIGIN + path for lang, path in switches.items()}, route
             assert Read(route.replace(f"/api/{VERSION}/", "/api/latest/")).canonical == ORIGIN + route, route
             assert not [key for key, count in page.ids.items() if count > 1], route
             expected_summaries = sum(1 + len(m["entries"]) for m in catalog["modules"].values() if m["topic"] == topic)

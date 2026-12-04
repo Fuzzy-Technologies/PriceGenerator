@@ -60,4 +60,4 @@ python -m pricegenerator chart candles.csv --analysis --output chart.html --view
 
 [На PyPI](https://pypi.org/project/pricegenerator/2.2.1/) доступны wheel и архив исходников. Обе сборки проверяются установкой в чистое окружение. Команда `python -m pip install pricegenerator==2.2.1` установит версию из примеров. Для прямого экспорта в PNG или JPEG используйте `python -m pip install "pricegenerator[export]==2.2.1"`.
 
-[English](../en/reference.md) · [简体中文](../zh-CN/reference.md)
+[English](../en/reference.md)

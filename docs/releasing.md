@@ -60,6 +60,10 @@ project or past releases is unnecessary.
 1. Merge the reviewed implementation through `develop` into `master`, including
    the final reviewed version literal and release notes. Require green Python
    quality jobs and the chart runtime gate for that commit.
+   For documentation and Pages, run the [documentation checks](development.md#maintain-the-published-python-api-reference)
+   from a clean checkout. Verify English as the original and default and Russian
+   as its adaptation. Check the guides, examples, language switch and API links
+   in both locales. The site build must contain only supported locale routes.
 2. Create a version tag `v<canonical-version>` at **exactly the current master
    HEAD**, after reviewing the commit. Publication requires the latest quality
    and chart runtime workflow runs for that exact SHA to be completed successfully;
