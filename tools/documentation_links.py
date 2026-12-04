@@ -8,7 +8,7 @@ from markdown_it import MarkdownIt
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCALES = ("en", "ru", "zh-CN")
+LOCALES = ("en", "ru")
 
 
 def RelativeTargets(parser: MarkdownIt, page: Path) -> Iterator[tuple[str, str, bool]]:

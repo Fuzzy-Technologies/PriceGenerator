@@ -56,4 +56,4 @@ Check the CSV structure, distributions and time dependence separately. Agreement
 {: #packaging }
 The project builds a wheel and a source distribution and verifies clean installs before the approved PyPI publication. The release tag records the source commit. Install the base package for offline HTML and SVG or add the export extra for PNG and JPEG.
 
-[Русский](../ru/reference.md) · [简体中文](../zh-CN/reference.md)
+[Русский](../ru/reference.md)

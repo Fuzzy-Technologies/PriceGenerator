@@ -145,4 +145,4 @@ calendar. Its output cannot establish forecast skill or strategy returns.
 Build the [public Python API reference](https://fuzzy-technologies.com/PriceGenerator/en/reference/#development)
 from the same checkout to inspect the root exports and their signatures.
 
-[Русский](../ru/scenario-guide.md) · [简体中文](../zh-CN/scenario-guide.md)
+[Русский](../ru/scenario-guide.md)

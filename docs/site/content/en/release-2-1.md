@@ -17,4 +17,4 @@ redirect_from:
 [GitHub pre-release and ZIP](https://github.com/Fuzzy-Technologies/PriceGenerator/releases/tag/v2.1.0) ·
 [Migration guide](https://fuzzy-technologies.com/PriceGenerator/en/migration/)
 
-[Русский](../ru/release-2-1.md) · [简体中文](../zh-CN/release-2-1.md)
+[Русский](../ru/release-2-1.md)

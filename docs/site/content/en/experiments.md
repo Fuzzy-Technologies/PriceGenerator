@@ -101,4 +101,4 @@ Each column shows its own median over five fresh processes per size. The benchma
 
 One series can contain up to **1,000,000 candles**. Monte Carlo supports 2–10,000 paths with at most **1,000,000 candles across them all**. For 32 equal-length paths this allows up to 31,250 candles per path. To measure your own machine, download the script and run `python -I measure_generation.py 1000000` with 2.2.1 installed. [Benchmark script](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Timings and CSV checksums (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
 
-[Русский](../ru/experiments.md) · [简体中文](../zh-CN/experiments.md)
+[Русский](../ru/experiments.md)

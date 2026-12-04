@@ -85,4 +85,4 @@ python -I -m pricegenerator chart prices.csv --output analysis.html --analysis -
 
 Если цель — проверить сходство с рынком, сравните и распределение доходностей, и связи между соседними свечами. В тестах исполнения заявок отдельно понадобятся спред, расписание торгов, стакан или история тиков в зависимости от задачи. [Сравнение с историческими данными](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#compare) · [Как проверить модель](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#validation) · [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#development)
 
-[English](../en/scenario-guide.md) · [简体中文](../zh-CN/scenario-guide.md)
+[English](../en/scenario-guide.md)

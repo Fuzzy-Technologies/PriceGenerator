@@ -55,4 +55,4 @@ fixture. Its transcript records the command, export and reproduction steps.
 
 Add `--analysis` to the HTML command to see indicator buttons. Open the file in a browser and try **Bollinger bands**. In Python, pass `analysis=True`.
 
-[Русский](../ru/migrate-to-2-1.md) · [简体中文](../zh-CN/migrate-to-2-1.md)
+[Русский](../ru/migrate-to-2-1.md)
