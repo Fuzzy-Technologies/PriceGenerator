@@ -110,6 +110,59 @@ python -I tools/experiment_bundle.py verify pg-experiment
 
 Для каждого размера выполнили пять запусков, каждый в отдельном процессе. В каждом столбце приведена своя медиана. Использовали пакет 2.2.1 с PyPI, CPython 3.14.10, pandas 2.3.3, NumPy 2.3.5 и `seed=42`. Засекали время вызовов `Generate` и `WriteCSV` с их штатной проверкой данных и буферизованной записью. Импорты и прогрев завершили до старта таймера, контрольную сумму файла считали после записи. График в замер не входил. На другом процессоре или диске время будет отличаться.
 
-В одном ряду может быть до **1 млн свечей**. В одном эксперименте Монте-Карло допустимы от 2 до 10 000 траекторий и **до 1 млн свечей суммарно**. Например, для 32 траекторий предел составляет 31 250 свечей на каждую. Чтобы повторить замер у себя, скачайте скрипт и выполните `python -I measure_generation.py 1000000` в окружении с версией 2.2.1. [Скрипт замера](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Время всех запусков и контрольные суммы CSV (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
+### Сравнение Python и PCG64 на одном сервере
+
+На Linux-сервере с AMD EPYC 9V45 PCG64 построил и проверил полную таблицу
+из миллиона минутных свечей за **0,67 секунды**. Это около **1,50 млн свечей
+в секунду**. Для каждого варианта выполнили пять запусков в отдельных
+процессах с `seed=42`, CPython 3.14.11, pandas 2.3.3 и NumPy 2.3.5.
+
+| Версия и генератор     | Генерация, медиана | Запись CSV, медиана | Пиковый RSS при генерации |
+| :--------------------- | -----------------: | ------------------: | ------------------------: |
+| PyPI 2.2.1, Python     | 2,77 с             | 4,11 с              | 405,4 МиБ                 |
+| Рабочая версия, Python | 3,21 с             | 3,89 с              | 405,5 МиБ                 |
+| Рабочая версия, PCG64  | 0,67 с             | 3,86 с              | 230,9 МиБ                 |
+
+Оба запуска с генератором Python записали побайтно одинаковые CSV.
+PCG64 использовал собственную случайную последовательность. Пиковый RSS
+учитывает импорты, прогрев и полную таблицу. Запись CSV, включая форматирование
+целочисленного объёма и закрытие файла, измеряли отдельно. В JSON сохранены
+отдельные замеры и контрольные суммы файлов.
+[Результаты замеров](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-rng.json)
+
+Выполните команды в корне репозитория. Для обоих вариантов используются
+одни и те же версии установленных зависимостей.
+
+```sh
+python -m pip install --target build/released-pricegenerator --no-deps pricegenerator==2.2.1
+python -m tools.benchmark_rng --released-package-path build/released-pricegenerator --output build/rng-speed.json
+```
+
+### Потоковая обработка в 2.3
+
+В версии 2.2.1 действовал лимит в миллион свечей для одного ряда и для суммы
+всех траекторий. В 2.3 длительность ряда ограничена диапазоном времени.
+Команды ниже создают 1 000 001 свечу и отдельно 8 × 150 001 свечу. При повторе
+меняются размер блока и число процессов. В одном окружении каждая пара
+выходных файлов совпадает побайтно.
+
+```sh
+pricegenerator generate --seed 42 --timeframe-seconds 60 --horizon 1000001 --rng-engine pcg64 --chunk-size 8191 --output bars.csv --manifest bars.json
+pricegenerator replay bars.json --chunk-size 12347 --output copy.csv
+pricegenerator monte-carlo --seed 42 --timeframe-seconds 60 --paths 8 --horizon 150001 --rng-engine pcg64 --workers 2 --chunk-size 17011 --output report.json --manifest run.json
+pricegenerator replay-ensemble run.json --workers 1 --chunk-size 19997 --output repeat.json
+```
+
+Для CSV в памяти хранится рабочий блок. Файл заменяется после проверки всех
+свечей. В Python используйте `ExportScenario` и `ReplayToCSV` из
+`pricegenerator.streaming`. Для `--model scripted_v1` передайте шаги через
+`--config`, а для `--model bootstrap_v1` укажите исходный CSV с помощью
+`--reference` при генерации и повторе. Исходная таблица остаётся в памяти.
+
+Для больших ансамблей во временном каталоге нужно 8 байт на каждую свечу.
+Отчёт с тремя рядами квантилей хранится в памяти. Поддерживаются 2–10 000
+траекторий и 1–8 процессов.
+
+Чтобы повторить замер у себя, скачайте скрипт и выполните `python -I measure_generation.py 1000000` в окружении с версией 2.2.1. [Скрипт замера](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Время всех запусков и контрольные суммы CSV (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
 
 [English](../en/experiments.md)

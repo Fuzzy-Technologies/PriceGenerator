@@ -141,8 +141,10 @@ def test_ExtendedConfigRoundTripPreservesNanosecondStart() -> None:
         with pytest.raises(ValueError, match="start"):
             constructor(start="not-a-date")
 
-        with pytest.raises(ValueError, match="million"):
-            constructor(count=1_000_001)
+        assert constructor(count=1_000_001).count == 1_000_001, "Valid large timelines must be accepted"
+
+        with pytest.raises(ValueError, match="range"):
+            constructor(count=10 ** 30)
 
 
 def test_ScriptedStepShockRegimeSemanticsAndReplay() -> None:

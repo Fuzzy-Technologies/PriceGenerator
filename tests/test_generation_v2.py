@@ -40,7 +40,8 @@ def test_SeedZeroReplayAndNoninterference(model, expected):
     Generate(replace(config, seed=1))
     assert random.getstate() == state, "Generate consumed global random state"
     random.Random(99).random()
-    pd.testing.assert_frame_equal(first, Generate(config))
+    pd.testing.assert_frame_equal(first, Generate(config), check_exact=True)
+    pd.testing.assert_frame_equal(first, Generate(replace(config, rng_engine="python")), check_exact=True)
     assert not first.equals(Generate(replace(config, seed=1))), "Distinct seeds generated identical scenarios"
     assert Fingerprint(first) == expected, f"Versioned {model} seeded output changed"
 
@@ -85,7 +86,7 @@ def test_CountRoundingAndBounds(base, ceiling, drift, expected):
 
 
 @pytest.mark.parametrize("changes", [
-    {"seed": True}, {"seed": None}, {"horizon": 0}, {"horizon": 1.5}, {"horizon": 1_000_001},
+    {"seed": True}, {"seed": None}, {"horizon": 0}, {"horizon": 1.5}, {"horizon": 10 ** 30},
     {"timeframe_seconds": 0}, {"timeframe_seconds": 0.5}, {"timeframe_seconds": 10**100},
     {"start": datetime(2020, 1, 1)}, {"start": "2020-01-01"},
     {"start": datetime(2262, 1, 1, tzinfo=timezone.utc)},
