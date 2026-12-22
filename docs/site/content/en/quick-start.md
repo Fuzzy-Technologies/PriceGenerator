@@ -16,6 +16,8 @@ opening a browser. Use this fixture for software tests and controlled
 experiments. Its timestamps are synthetic, and its prices reflect the
 configured model assumptions.
 
+PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
+
 ## Install PriceGenerator 2.2.1
 
 [PriceGenerator 2.2.1 on PyPI](https://pypi.org/project/pricegenerator/2.2.1/)
