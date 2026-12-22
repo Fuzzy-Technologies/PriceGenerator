@@ -4,6 +4,10 @@
 [Documentation](https://fuzzy-technologies.com/PriceGenerator/) ·
 [Release procedure](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/develop/docs/releasing.md)
 
+## 2.3 (unreleased)
+
+- PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
+
 ## 2.2.1
 
 - Open the project website, quick start, candle model, examples and release guide in English, Russian or Simplified Chinese. Published guide links preserve the chosen language.

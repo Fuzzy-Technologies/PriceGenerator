@@ -17,6 +17,8 @@ PriceGenerator генерирует котировки для тестирова
 
 ## Установка
 
+Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
+
 Для [PriceGenerator 2.2.1](https://pypi.org/project/pricegenerator/2.2.1/) подойдёт CPython 3.10–3.15. Базовой установки достаточно для CSV, интерактивного HTML и SVG. Вторая команда понадобится для прямого экспорта в PNG и JPEG.
 
 ```bash
