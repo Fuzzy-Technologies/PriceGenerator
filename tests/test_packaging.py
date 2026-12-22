@@ -22,11 +22,7 @@ OPTIONAL_MODULES = ("resvg_py", "PIL", "notebook", "IPython", "fuzzyroutines")
 def ReadProjectMetadata():
     """Read canonical metadata on every supported interpreter."""
 
-    try:
-        import tomllib
-
-    except ModuleNotFoundError:
-        import tomli as tomllib
+    import tomllib
 
     return tomllib.loads((SOURCE_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
@@ -80,10 +76,11 @@ def test_PythonMetadataMatchesMatrix():
     """Require explicit metadata for the Python versions checked by CI."""
 
     project = ReadProjectMetadata()["project"]
-    assert project["requires-python"] == ">=3.10,<3.16", "Runtime window changed without matrix evidence"
+    assert project["requires-python"] == ">=3.13,<3.16", "Runtime window changed without matrix evidence"
 
-    for minor in range(10, 16):
-        assert f"Programming Language :: Python :: 3.{minor}" in project["classifiers"], "Supported classifier missing"
+    prefix = "Programming Language :: Python :: 3."
+    versions = {entry.removeprefix(prefix) for entry in project["classifiers"] if entry.startswith(prefix)}
+    assert versions == {"13", "14", "15"}, "Classifiers must exactly match the supported minor versions"
 
 
 def SmokeInstalledCharts(output_directory, mode):
@@ -202,7 +199,27 @@ def SmokeInstalledArtifact(mode):
 
         assert len(ReadCSV(cli_csv)) == 8, "CLI generation lost rows"
         assert cli_csv.read_bytes() == replay_csv.read_bytes(), "Manifest replay changed generated candles"
-        assert "PriceGeneratorView.Mount" in (output_directory / "cli.html").read_text(), "CLI HTML runtime missing"
+        html = (output_directory / "cli.html").read_text(encoding="utf-8")
+        assert "PriceGeneratorView.Mount" in html, "CLI HTML runtime missing"
+        assert ('id="chart-stress"' in html) == (mode == "fuzzy"), "Installed chart ignored the optional backend"
+        assert ('id="chart-pressure"' in html) == (mode == "fuzzy"), "Installed directional chart ignored the optional backend"
+
+        if mode == "fuzzy":
+            from pricegenerator.fuzzy_diagnostics import DirectionalPressure, MarketStress
+
+            sample = Generate(GenerationConfig(seed=0, horizon=61))
+            pressure = DirectionalPressure(sample)
+            assert pressure.score.iloc[:10].isna().all() and pressure.score.iloc[10:].between(-1, 1).all(), (
+                "The installed Bulls/Bears series lost its warm-up or signed range"
+            )
+            stress = MarketStress(sample)
+            assert stress.score.iloc[:59].isna().all() and stress.score.iloc[59:].notna().all(), (
+                "The installed Stress series lost its causal warm-up"
+            )
+
+        else:
+            assert "pricegenerator[fuzzy]" in html, "Core-only HTML must explain how to enable Market Stress"
+
         SmokeInstalledCharts(output_directory, mode)
 
     for name in OBSOLETE_MODULES:
