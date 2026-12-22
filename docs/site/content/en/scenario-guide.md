@@ -121,6 +121,30 @@ figures give their generation and transformation recipe. The
 [animated CLI demo](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) gives the commands and
 provenance for its separate 120-candle fixture.
 
+## Market Stress
+
+From the PriceGenerator 2.3 checkout, install the fuzzy extra on Python 3.13–3.15 and create a deterministic offline chart.
+
+```sh
+python -m pip install '.[fuzzy]'
+python -m pricegenerator generate --seed 42 --horizon 128 --start 2026-01-01T00:00:00Z --timeframe-seconds 3600 --output prices.csv
+python -m pricegenerator chart prices.csv --output stress.html --no-view
+```
+
+Open `stress.html`. **Market Stress** is the pane below price and above volume.
+Move the pointer over a candle to see its UTC time, score on a 0–1 scale and
+relative volatility and activity. The last 10 closed candles are compared with
+the preceding 50. Volatility uses mean intrabar high–low range and activity
+uses mean volume. Ratios of 1 mean the recent average equals its reference.
+With both ratios at or below 1 the score is 0.25. With both at or above 2 it is
+0.75. The tooltip keeps the observed ratios when the profile caps their input.
+
+The first 59 candles have no score. A zero reference also leaves its ratio
+and the score unavailable. Windows count recorded candles across gaps, and a
+zero measurement with a positive reference remains available. `Chart` and
+`DisplayChart` use the same default in HTML. In Python, `MarketStress` from
+`pricegenerator.fuzzy_diagnostics` returns the UTC-indexed score and ratios.
+
 ## Use research APIs with explicit assumptions
 
 - [Calibration, bootstrap and scripted stress](https://fuzzy-technologies.com/PriceGenerator/en/reference/#research)

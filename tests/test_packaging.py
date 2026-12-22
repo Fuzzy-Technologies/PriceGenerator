@@ -202,7 +202,21 @@ def SmokeInstalledArtifact(mode):
 
         assert len(ReadCSV(cli_csv)) == 8, "CLI generation lost rows"
         assert cli_csv.read_bytes() == replay_csv.read_bytes(), "Manifest replay changed generated candles"
-        assert "PriceGeneratorView.Mount" in (output_directory / "cli.html").read_text(), "CLI HTML runtime missing"
+        html = (output_directory / "cli.html").read_text(encoding="utf-8")
+        assert "PriceGeneratorView.Mount" in html, "CLI HTML runtime missing"
+        assert ('id="chart-stress"' in html) == (mode == "fuzzy"), "Installed chart ignored the optional backend"
+
+        if mode == "fuzzy":
+            from pricegenerator.fuzzy_diagnostics import MarketStress
+
+            stress = MarketStress(Generate(GenerationConfig(seed=0, horizon=61)))
+            assert stress.score.iloc[:59].isna().all() and stress.score.iloc[59:].notna().all(), (
+                "The installed Stress series lost its causal warm-up"
+            )
+
+        else:
+            assert "pricegenerator[fuzzy]" in html, "Core-only HTML must explain how to enable Market Stress"
+
         SmokeInstalledCharts(output_directory, mode)
 
     for name in OBSOLETE_MODULES:

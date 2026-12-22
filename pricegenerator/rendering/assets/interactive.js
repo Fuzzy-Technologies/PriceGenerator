@@ -5,6 +5,7 @@
     const PRICE = "__pg_price";
     const VOLUME = "__pg_volume";
     const MARKERS = "__pg_markers";
+    const STRESS = "__pg_stress";
     const GROUP_HINTS = new Map([
         ["Close limits and trends", "Highest, lowest and first-to-last close guides. They use the entire series."],
         ["Midpoint", "Mark the price halfway between each candle’s high and low."],
@@ -41,11 +42,19 @@
         return volume ? VolumeText(product) : NumberText(product, precision);
     }
 
-    function Layout(width, height) {
+    function Layout(width, height, stress) {
         const left = width < 640 ? 62 : 82;
         const right = 28;
         const top = 80;
         const usable = Math.max(116, height - top - 100);
+        if (stress) {
+            const priceHeight = Math.floor(usable * 0.58);
+            const stressTop = top + priceHeight + 23;
+            const stressHeight = Math.max(32, Math.floor(usable * 0.2));
+            const volumeTop = stressTop + stressHeight + 16;
+            return {left, right, top, priceHeight, volumeTop, stressTop, stressHeight,
+                volumeHeight: Math.max(25, usable + top - volumeTop), width};
+        }
         const priceHeight = Math.floor(usable * 0.73);
         return {left, right, top, priceHeight, volumeTop: top + priceHeight + 25,
             volumeHeight: Math.max(25, usable - priceHeight - 25), width};
@@ -65,15 +74,16 @@
     }
 
     function ResponsiveOptions(spec, theme, branding, width, height) {
-        const layout = Layout(width, height);
+        const layout = Layout(width, height, spec.stress);
+        const grid = (top, height) => ({left: layout.left, right: layout.right, top, height,
+            backgroundColor: theme.panel, show: true, borderWidth: 0, outerBoundsMode: "none"});
+        const grids = [grid(layout.top, layout.priceHeight), grid(layout.volumeTop, layout.volumeHeight)];
+        if (spec.stress) grids.push(grid(layout.stressTop, layout.stressHeight));
         return {
             title: {text: spec.title, left: 80, top: 21,
                 textStyle: {fontSize: 19, fontWeight: 600, color: theme.text,
                     width: Math.max(120, width - 110), overflow: "truncate"}},
-            grid: [{left: layout.left, right: layout.right, top: layout.top,
-                height: layout.priceHeight, backgroundColor: theme.panel, show: true, borderWidth: 0, outerBoundsMode: "none"},
-            {left: layout.left, right: layout.right, top: layout.volumeTop,
-                height: layout.volumeHeight, backgroundColor: theme.panel, show: true, borderWidth: 0, outerBoundsMode: "none"}],
+            grid: grids,
             graphic: BrandingGraphics(branding, layout),
             dataZoom: [{id: "time-slider", left: layout.left, right: layout.right}],
             series: spec.markers.length ? [{id: MARKERS, labelLayout: MarkerLayout(layout)}] : [],
@@ -114,14 +124,21 @@
                 }
             });
             if (visible.has(MARKERS)) (markers.get(index) || []).forEach((text) => lines.push("Marker: " + text));
+            if (spec.stress) {
+                const [score, volatility, activity] = spec.stress[index];
+                const ratio = (value) => value === null ? "unavailable" : NumberText(value, 2) + "×";
+                lines.push("Market Stress: " + (score === null ? "unavailable" : score.toFixed(3)),
+                    "Relative volatility: " + ratio(volatility), "Relative activity: " + ratio(activity));
+            }
             return lines.join("\n");
         };
     }
 
     function BuildOptions(spec, theme, branding, width, height) {
         if (spec.schema_version !== 1) throw new Error("Unsupported chart schema version");
-        const layout = Layout(width, height);
+        const layout = Layout(width, height, spec.stress);
         const responsive = ResponsiveOptions(spec, theme, branding, width, height);
+        const timeAxes = responsive.grid.map((_, index) => index);
         const timestamps = spec.candles.map((candle) => Date.parse(candle.datetime));
         let interval = Infinity;
         let magnitude = 0;
@@ -202,7 +219,20 @@
                             width: 180, overflow: "truncate"}};
                 })});
         }
-        const axis = (gridIndex) => ({type: "time", gridIndex,
+        if (spec.stress) {
+            labels[STRESS] = "Market Stress";
+            series.push({id: STRESS, name: STRESS, type: "line", xAxisIndex: 2, yAxisIndex: 2,
+                progressive: 0, encode: {x: 0, y: 1}, connectNulls: false, symbol: "none", symbolSize: 5,
+                data: spec.stress.map(([score], index) => {
+                    const value = [timestamps[index], score];
+                    const isolated = spec.stress[index - 1]?.[0] == null && spec.stress[index + 1]?.[0] == null;
+                    return score !== null && isolated ? {value, symbol: "circle"} : value;
+                }),
+                lineStyle: {color: theme.secondary, width: 2}, itemStyle: {color: theme.secondary}});
+        }
+        // The half-bar margins already cover edge candles. ECharts adds extra
+        // shape padding for bars at full-range ends but leaves line axes alone.
+        const axis = (gridIndex) => ({type: "time", gridIndex, containShape: !spec.stress,
             min: timestamps[0] - interval / 2, max: timestamps[timestamps.length - 1] + interval / 2,
             axisLine: {lineStyle: {color: theme.grid}}, axisTick: {show: false},
             axisLabel: {show: gridIndex === 1, hideOverlap: true, color: theme.muted, lineHeight: 15, fontSize: 10,
@@ -213,6 +243,10 @@
                 }},
             axisPointer: {show: true, label: {backgroundColor: theme.panel, color: theme.text}},
             splitLine: {show: false}});
+        const stressAxis = spec.stress ? [{type: "value", gridIndex: 2, min: 0, max: 1, interval: 0.5,
+            name: "Market Stress", nameLocation: "end", nameGap: 8,
+            nameTextStyle: {color: theme.text, align: "left"},
+            axisLabel: {color: theme.muted}, splitLine: {lineStyle: {color: theme.grid}}}] : [];
         return {
             animation: false, useUTC: true, backgroundColor: theme.background,
             textStyle: {fontFamily: "system-ui, sans-serif", color: theme.text},
@@ -220,9 +254,9 @@
             legend: {show: false, selected, data: series.map((item) => item.name)},
             // The toolbox owns the native brush controller. Its controls are HTML buttons.
             toolbox: {show: spec.show_controls, left: -1000, top: 0, showTitle: false,
-                feature: {dataZoom: {yAxisIndex: false, xAxisIndex: [0, 1]}}},
+                feature: {dataZoom: {yAxisIndex: false, xAxisIndex: timeAxes}}},
             grid: responsive.grid,
-            xAxis: [axis(0), axis(1)],
+            xAxis: timeAxes.map(axis),
             yAxis: [{type: "value", gridIndex: 0, scale: true,
                 axisLabel: {color: theme.muted, formatter: (value) => ScaledText(value, priceScale, spec.price_precision)},
                 splitLine: {lineStyle: {color: theme.grid}}, axisPointer: {label: {
@@ -231,17 +265,17 @@
                 axisLabel: {color: theme.muted, formatter: (value) => ScaledText(value, volumeScale, 2, true)}, splitLine: {lineStyle: {color: theme.grid}},
                 axisPointer: {label: {formatter: (parameters) => ScaledText(parameters.value, volumeScale, 2, true)}},
                 name: "Volume", nameLocation: "middle", nameGap: 48,
-                nameTextStyle: {color: theme.muted}}],
-            axisPointer: {link: [{xAxisIndex: [0, 1]}], lineStyle: {color: theme.accent, type: "dashed"}},
+                nameTextStyle: {color: theme.muted}}, ...stressAxis],
+            axisPointer: {link: [{xAxisIndex: timeAxes}], lineStyle: {color: theme.accent, type: "dashed"}},
             tooltip: {trigger: "axis", renderMode: "richText", confine: true,
                 backgroundColor: theme.panel, borderColor: theme.grid, textStyle: {color: theme.text},
                 axisPointer: {type: "cross", lineStyle: {color: theme.accent}},
                 formatter: TooltipFormatter(spec, labels)},
-            dataZoom: [{id: "time-inside", type: "inside", xAxisIndex: [0, 1], filterMode: "filter",
+            dataZoom: [{id: "time-inside", type: "inside", xAxisIndex: timeAxes, filterMode: "filter",
                 ...initialWindow,
                 zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false,
                 minValueSpan: spec.candles.length > 1 ? interval : 0},
-            {id: "time-slider", type: "slider", xAxisIndex: [0, 1], filterMode: "filter",
+            {id: "time-slider", type: "slider", xAxisIndex: timeAxes, filterMode: "filter",
                 ...initialWindow,
                 show: spec.show_controls, bottom: 7, height: 21, left: layout.left, right: layout.right,
                 borderColor: theme.grid, backgroundColor: theme.panel, fillerColor: theme.accent + "25",
@@ -414,7 +448,7 @@
             try {
                 const message = actions[button.dataset.action](button);
                 status.textContent = message || (controller.boxZoom ?
-                    "Drag a rectangle to zoom both panels." : "Drag to pan; use the wheel to zoom.");
+                    "Drag a rectangle to zoom the time range." : "Drag to pan; use the wheel to zoom.");
                 box.setAttribute("aria-pressed", String(controller.boxZoom));
             } catch (error) {
                 status.textContent = "Chart action failed: " + error.message;

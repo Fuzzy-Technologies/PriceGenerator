@@ -93,6 +93,64 @@ test("time gaps and candle-volume pixel positions survive zoom", () => {
     chart.dispose();
 });
 
+test("the default Stress pane follows price and volume in both themes and through zoom", () => {
+    const spec = Spec(80);
+    spec.stress = spec.candles.map((_, index) => index < 59 ? [null, null, null] :
+        index === 64 ? [null, null, 3] : [index === 65 ? 0.25 : 0.75, 2.5, 3]);
+    const chart = NewChart(spec);
+    const environment = {...Environment(), document: {createElement: () => Canvas()}};
+    const controller = adapter.CreateController(chart, spec, theme, branding, {}, environment);
+    const synchronized = (phase) => {
+        for (const candle of spec.candles) {
+            const time = Date.parse(candle.datetime);
+            const candlePosition = chart.convertToPixel({xAxisIndex: 0}, time);
+            for (const axis of [1, 2]) {
+                assert.equal(chart.convertToPixel({xAxisIndex: axis}, time), candlePosition,
+                    `${phase} displaced ${candle.datetime} on time axis ${axis}`);
+            }
+        }
+    };
+    synchronized("initial full range");
+    const volume = chart.getModel().getSeriesByIndex(1).getData();
+    const volumeGrid = chart.getModel().getComponent("grid", 1).coordinateSystem.getRect();
+    const firstBar = volume.getItemLayout(0);
+    const lastBar = volume.getItemLayout(spec.candles.length - 1);
+    assert.ok(firstBar.x >= volumeGrid.x && lastBar.x + lastBar.width <= volumeGrid.x + volumeGrid.width);
+    chart.dispatchAction({type: "dataZoom", start: 0, end: 85});
+    synchronized("zoom with first candle visible");
+    chart.dispatchAction({type: "dataZoom", start: 48, end: 90});
+    const time = Date.parse(spec.candles[66].datetime);
+    const anchor = chart.convertToPixel({xAxisIndex: 0}, time);
+    controller.ToggleGroup("Trend");
+    const light = {...theme, background: "#f5f7fc", panel: "#ffffff", secondary: "#7142ac", text: "#182338"};
+    for (const selectedTheme of [theme, light]) {
+        if (selectedTheme === light) controller.SetTheme(light);
+        const options = chart.getOption();
+        assert.ok(options.grid[0].top < options.grid[2].top && options.grid[2].top < options.grid[1].top);
+        assert.equal(options.yAxis[2].name, "Market Stress");
+        assert.deepEqual([options.yAxis[2].min, options.yAxis[2].max], [0, 1]);
+        assert.equal(options.series.at(-1).lineStyle.color, selectedTheme.secondary);
+        assert.equal(options.series.at(-1).data[63][1], 0.75);
+        assert.equal(options.series.at(-1).data[64][1], null);
+        assert.equal(options.series.at(-1).connectNulls, false);
+        assert.deepEqual(options.axisPointer[0].link[0].xAxisIndex, [0, 1, 2]);
+        assert.deepEqual(options.toolbox[0].feature.dataZoom.xAxisIndex, [0, 1, 2]);
+        const tooltip = (index, name) => options.tooltip[0].formatter([{axisValue: Date.parse(spec.candles[index].datetime), seriesName: name}]);
+        assert.match(tooltip(65, "__pg_stress"), /2026-01-03 17:00:00 UTC[\s\S]+Market Stress: 0\.250/);
+        assert.match(tooltip(66, "__pg_price"), /Market Stress: 0\.750\nRelative volatility: 2\.50×\nRelative activity: 3\.00×/);
+        assert.match(tooltip(56, "__pg_price"), /Market Stress: unavailable\nRelative volatility: unavailable\nRelative activity: unavailable/);
+        assert.match(tooltip(64, "__pg_stress"), /Market Stress: unavailable\nRelative volatility: unavailable\nRelative activity: 3\.00×/);
+        synchronized(selectedTheme === light ? "zoom after theme change" : "zoom in dark theme");
+    }
+    assert.equal(chart.convertToPixel({xAxisIndex: 0}, time), anchor);
+    assert.equal(controller.Selected().__pg_overlay_sma, true);
+    controller.FullRange();
+    synchronized("full range control");
+    controller.Reset();
+    synchronized("reset range");
+    controller.Dispose();
+});
+
 test("uneven millisecond and daily gaps cannot shrink the volume panel independently", () => {
     const spec = Spec();
     spec.candles[0].datetime = "2026-10-15T00:00:00.000Z";
