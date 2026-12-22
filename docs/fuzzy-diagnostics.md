@@ -7,7 +7,7 @@ python -m pip install '.[fuzzy]'
 ```
 
 The extra pins FuzzyRoutines 2.1.0 and uses its scalar API. Generation and
-replay work on Python 3.10–3.15 with the core installation.
+replay work on Python 3.13–3.15 with the core installation.
 
 ```python
 import json

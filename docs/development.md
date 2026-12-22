@@ -9,7 +9,7 @@ a separate release operation.
 
 ## Locked modern environment
 
-CPython 3.10–3.15 is the supported package window. Create one environment per
+CPython 3.13–3.15 is the supported package window. Create one environment per
 runtime when verifying support; installing on one version does not certify the
 others. From the repository:
 
