@@ -6,6 +6,8 @@ import math
 import re
 from typing import Any, Mapping
 
+from pricegenerator.rng import DEFAULT_RNG_ENGINE, GetRNGEngine
+
 
 CONTINUOUS_MODEL_ID = "regime_v2"
 COUNT_MODEL_ID = "regime_v3"
@@ -26,6 +28,7 @@ class GenerationConfig:
     the outlier multiplier with wick_outlier_probability, separate from shocks.
     Volume has a persistent log-noise state and activity coupling. The default
     model emits whole counts. The v2 model retains its continuous output.
+    ``rng_engine`` selects the private random stream, with Python as the default.
     """
 
     seed: int = 0
@@ -50,6 +53,7 @@ class GenerationConfig:
     volume_return_coupling: float = 1.0
     volume_persistence: float = 0.5
     volume_ceiling: float = 1_000_000_000_000.0
+    rng_engine: str = DEFAULT_RNG_ENGINE
 
     def __post_init__(self) -> None:
         """Reject ambiguous, nonfinite, or unsupported generation inputs early."""
@@ -58,14 +62,16 @@ class GenerationConfig:
             if type(getattr(self, name)) is not int:
                 raise ValueError(f"{name} must be an integer")
 
-        if not 1 <= self.horizon <= 1_000_000:
-            raise ValueError("horizon must be between 1 and 1000000")
+        if self.horizon < 1:
+            raise ValueError("horizon must be a positive integer")
 
         if not 1 <= self.timeframe_seconds <= 9_223_372_036:
             raise ValueError("timeframe_seconds must be positive and fit signed nanoseconds")
 
         if not isinstance(self.model, str) or self.model not in REGIME_MODEL_VERSIONS:
             raise ValueError("model must be 'regime_v3' or 'regime_v2'")
+
+        GetRNGEngine(self.rng_engine)
 
         if not isinstance(self.start, datetime) or self.start.tzinfo is None or self.start.utcoffset() is None:
             raise ValueError("start must be a timezone-aware datetime")
@@ -85,7 +91,7 @@ class GenerationConfig:
             raise ValueError("generation timestamps must be between 1678 and 2262 UTC")
 
         object.__setattr__(self, "start", start)
-        numeric_names = {field.name for field in fields(self)} - {"seed", "horizon", "start", "timeframe_seconds", "model"}
+        numeric_names = {field.name for field in fields(self)} - {"seed", "horizon", "start", "timeframe_seconds", "model", "rng_engine"}
 
         for name in numeric_names:
             value = getattr(self, name)

@@ -81,6 +81,29 @@ for draw order, exact formulas and boundary rules, and the
 [scripted numerical tests](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/tests/test_regime_v2_oracles.py)
 for hand-derived cases.
 
+## Choose a random engine
+
+Use `rng_engine="pcg64"` in `GenerationConfig` or `"rng_engine": "pcg64"`
+in JSON to select NumPy PCG64. The default `python` engine preserves seeded
+2.2.1 OHLCV sequences, including seed zero. The same seed selects a different
+sequence under PCG64. Each engine reproduces its own sequence across chunk
+sizes and worker counts in the same runtime environment.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+prices = Generate(GenerationConfig(seed=0, horizon=120, timeframe_seconds=60, rng_engine="pcg64"))
+```
+
+```sh
+python -m pricegenerator generate --seed 0 --horizon 120 --timeframe-seconds 60 --rng-engine pcg64 --output prices.csv --manifest scenario.json
+python -m pricegenerator monte-carlo --seed 0 --horizon 120 --timeframe-seconds 60 --paths 4 --rng-engine pcg64 --output ensemble.json --manifest ensemble-manifest.json
+```
+
+The CLI flag takes precedence over the JSON field. Single-path and ensemble
+manifests record the selected engine and its draw scheme. Replay also supports
+2.2.1 manifests with their Python engine, recorded environment and fingerprints.
+
 ## Inspect the result and keep provenance
 
 From the quick start's example directory, run:
@@ -120,6 +143,30 @@ The [market](https://fuzzy-technologies.com/PriceGenerator/en/reference/#charts)
 figures give their generation and transformation recipe. The
 [animated CLI demo](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) gives the commands and
 provenance for its separate 120-candle fixture.
+
+## Market Stress
+
+From the PriceGenerator 2.3 checkout, install the fuzzy extra on Python 3.13–3.15 and create a deterministic offline chart.
+
+```sh
+python -m pip install '.[fuzzy]'
+python -m pricegenerator generate --seed 42 --horizon 128 --start 2026-01-01T00:00:00Z --timeframe-seconds 3600 --output prices.csv
+python -m pricegenerator chart prices.csv --output stress.html --no-view
+```
+
+Open `stress.html`. **Market Stress** is the pane below price and above volume.
+Move the pointer over a candle to see its UTC time, score on a 0–1 scale and
+relative volatility and activity. The last 10 closed candles are compared with
+the preceding 50. Volatility uses mean intrabar high–low range and activity
+uses mean volume. Ratios of 1 mean the recent average equals its reference.
+With both ratios at or below 1 the score is 0.25. With both at or above 2 it is
+0.75. The tooltip keeps the observed ratios when the profile caps their input.
+
+The first 59 candles have no score. A zero reference also leaves its ratio
+and the score unavailable. Windows count recorded candles across gaps, and a
+zero measurement with a positive reference remains available. `Chart` and
+`DisplayChart` use the same default in HTML. In Python, `MarketStress` from
+`pricegenerator.fuzzy_diagnostics` returns the UTC-indexed score and ratios.
 
 ## Use research APIs with explicit assumptions
 

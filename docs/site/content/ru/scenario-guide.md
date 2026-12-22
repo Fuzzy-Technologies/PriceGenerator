@@ -62,6 +62,30 @@ python -m pricegenerator monte-carlo --seed 42 --paths 32 --horizon 120 --start 
 
 Единица синтетического объёма — условная единица активности. Для теста, которому важны реальные лоты, контракты или количество BTC, загрузите биржевые данные и сохраните единицы источника. Версия модели `regime_v2` доступна для воспроизведения прежних экспериментов с дробным объёмом. [Реализация модели](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/pricegenerator/models.py) · [Численные проверки](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/tests/test_regime_v2_oracles.py)
 
+## Как выбрать генератор случайных чисел
+
+Укажите `rng_engine="pcg64"` в `GenerationConfig` или `"rng_engine": "pcg64"`
+в JSON, чтобы использовать NumPy PCG64. Генератор `python` используется по
+умолчанию и сохраняет последовательности свечей 2.2.1, в том числе для
+`seed=0`. С тем же начальным значением PCG64 даёт другую последовательность.
+Для каждого генератора результат в одной среде сохраняется при изменении
+размера чанка и числа рабочих процессов.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+prices = Generate(GenerationConfig(seed=0, horizon=120, timeframe_seconds=60, rng_engine="pcg64"))
+```
+
+```sh
+python -m pricegenerator generate --seed 0 --horizon 120 --timeframe-seconds 60 --rng-engine pcg64 --output prices.csv --manifest scenario.json
+python -m pricegenerator monte-carlo --seed 0 --horizon 120 --timeframe-seconds 60 --paths 4 --rng-engine pcg64 --output ensemble.json --manifest ensemble-manifest.json
+```
+
+Параметр командной строки имеет приоритет над полем JSON. Манифесты ряда
+и ансамбля сохраняют генератор и схему выборки. Для манифестов 2.2.1
+воспроизведение использует генератор Python, записанную среду и контрольные суммы.
+
 ## Как проверить результат
 {: id="как-проверить-результат-и-повторить-прогон" }
 
@@ -77,6 +101,38 @@ python -I -m pricegenerator chart prices.csv --output analysis.html --analysis -
 ![Часовой свечной график с полосами Боллинджера и скользящими средними за 50 и 200 часов. Внизу показан объём.](https://fuzzy-technologies.com/PriceGenerator/docs/assets/pricegenerator-chart-analysis.webp)
 
 В `statistics.json` записаны показатели ряда и причины, по которым отдельные значения не удалось вычислить. Сохраните манифест, команду, версию пакета и зависимости. При сверке результатов сравнивайте контрольные суммы свечей, при сверке изображений — контрольные суммы файлов. [Как читать статистику](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#analysis)
+
+## Стресс рынка
+
+В каталоге исходников PriceGenerator 2.3 установите дополнение на Python 3.13–3.15 и постройте воспроизводимый офлайн-график.
+
+```sh
+python -m pip install '.[fuzzy]'
+python -m pricegenerator generate --seed 42 --horizon 128 --start 2026-01-01T00:00:00Z --timeframe-seconds 3600 --output prices.csv
+python -m pricegenerator chart prices.csv --output stress.html --no-view
+```
+
+Откройте `stress.html`. Панель **Market Stress** находится между ценой и
+объёмом. Наведите указатель на свечу, чтобы увидеть её время в UTC, оценку на
+шкале 0–1, относительную волатильность и активность. Последние 10 закрытых
+свечей сравниваются с предыдущими 50. Для волатильности берётся средний
+диапазон `high − low`, для активности — средний объём. Отношение 1 означает,
+что среднее за последние 10 свечей совпало с опорным. Если оба отношения
+не выше 1, оценка равна 0,25. Если оба не ниже 2, она равна 0,75. В подсказке
+показаны исходные отношения, в том числе выше границы профиля.
+
+У первых 59 свечей оценки нет. Нулевое опорное значение тоже оставляет
+соответствующее отношение и оценку недоступными. При разрывах во времени
+учитываются только записанные свечи. Нулевое наблюдение при положительном
+опорном значении остаётся доступным. Такое же поведение по умолчанию у
+`Chart` и `DisplayChart` в HTML. В Python функция `MarketStress` из
+`pricegenerator.fuzzy_diagnostics` возвращает оценку и отношения с индексом в UTC.
+
+В локальном замере на CPython 3.14.11 и NumPy 2.3.5 повторный вызов
+`MarketStress` для `Generate(GenerationConfig(seed=42, horizon=100_000))`
+занял 15,7 мс и дал 99 941 оценку. Запись офлайн-HTML для 10 000 уже
+сгенерированных свечей заняла 129 мс. Генерация и отрисовка в браузере
+в эти замеры не входят.
 
 ## Что можно исследовать дальше
 {: id="для-чего-подходят-исследовательские-функции" }

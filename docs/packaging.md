@@ -8,7 +8,7 @@ source ref being built. Publication is a separate reviewed operation.
 Development versions use an explicit `.devN` suffix and are excluded from
 publication by the release workflow.
 
-The supported runtime is CPython **3.10–3.15** (`>=3.10,<3.16`). CI checks modern
+The supported runtime is CPython **3.13–3.15** (`>=3.13,<3.16`). CI checks modern
 APIs from clean installed wheel and sdist environments on each version. An
 additional Python version needs installation and behavioral evidence before
 metadata can promise support.
@@ -18,7 +18,7 @@ metadata can promise support.
 | `pricegenerator`           | Generation, replay, CSV, analysis, indicators, SVG and offline HTML | NumPy, pandas, python-dateutil       |
 | `pricegenerator[export]`   | Optional PNG/JPEG export                                            | resvg-py 0.5.0, Pillow               |
 | `pricegenerator[notebook]` | Notebook host tooling                                               | IPython, ipykernel                   |
-| `pricegenerator[test]`     | Tests and metadata parsing                                          | pytest, tomli on Python 3.10         |
+| `pricegenerator[test]`     | Tests and metadata parsing                                          | pytest                               |
 | `pricegenerator[docs]`     | API documentation                                                   | pdoc                                 |
 | `pricegenerator[release]`  | Build and metadata validation                                       | build, twine                         |
 | `pricegenerator[dev]`      | Tests, release tools, coverage and lint                             | test/release tools, pytest-cov, Ruff |
@@ -51,7 +51,7 @@ Regenerate reviewed constraints deliberately:
 
 ```bash
 uv pip compile pyproject.toml --extra dev --extra export \
-  --universal --python-version 3.10 --output-file requirements/modern.txt
+  --universal --python-version 3.13 --output-file requirements/modern.txt
 ```
 
 The dependency lock under `docs/baseline/archive` describes historical characterization only and never

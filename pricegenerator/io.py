@@ -62,11 +62,17 @@ def WriteCSV(frame, destination, *, assume_timezone=None, timeframe_seconds=None
         timeframe_seconds=timeframe_seconds, allow_gaps=allow_gaps,
     )
 
-    if volume_as_count and canonical.volume.mod(1).ne(0).any():
-        raise OHLCVError("count volume output requires whole volume values")
+    _CheckCountVolume(canonical, volume_as_count)
 
     with _TextStream(destination, "w") as stream:
         _WriteCanonicalCSV(canonical, stream, volume_as_count=volume_as_count)
+
+
+def _CheckCountVolume(canonical, volume_as_count):
+    """Reject fractional volume before opening a destination or serializing rows."""
+
+    if volume_as_count and canonical.volume.mod(1).ne(0).any():
+        raise OHLCVError("count volume output requires whole volume values")
 
 
 def _WriteCanonicalCSV(canonical, stream, *, header=True, volume_as_count=False):

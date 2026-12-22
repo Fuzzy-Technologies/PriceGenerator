@@ -1,0 +1,35 @@
+# Terminal workbench research
+
+[Русский](terminal-workbench-ru.md) · [PriceGenerator research #136](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/136)
+
+Install the candidate wheel with the optional `terminal` extra in a fresh environment and start it from a working directory for new outputs.
+
+```bash
+python -m pip install '/path/to/candidate.whl[terminal]'
+python -m pricegenerator.workbench
+```
+
+The workbench runs offline and writes local files. The standard `pricegenerator` command supports batch jobs with a core-only install. This experiment uses Textual 8.2.8. It adapts the persistent cyan wordmark and scope strip, rules and focus cues, green and violet data, keyboard strip, and responsive help from TKSBrokerAPI 2.3. [Walkthrough and screenshots](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/315#issuecomment-7801759489) · [Portfolio and depth view](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/330#issuecomment-7781057755) · [Layout source #501](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/3922bbe8b0cc097b293f23f643bc0d90d7849388/tksbrokerapi/terminal_layout.py) · [Table source #508](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/7e80bbf41e38c4256c0bc249f12621ab5a22f052/tksbrokerapi/terminal_tables.py)
+
+- **Tab / Shift+Tab** moves between seed, candle count, interval in seconds, timezone-aware ISO start, model, and output prefix. Open the model list with Enter and select with the arrow keys and Enter. Type an interval or accept a suggested value with Right. `--config config.json` provides the same initial configuration as the CLI and carries additional settings through form edits.
+- **F1** opens the keyboard reference. Scroll with the arrow keys and press Esc to return to the same field.
+- **F2** refreshes the first 48 candles or the full scenario if it is shorter. While a preview runs, F2 queues the latest requested draft and replaces any older queued request. Edits made without F2 leave the preview marked stale. The graph shows as many candles as fit and uses distinct up, down and flat glyphs with a text legend.
+- **F3** exports `<prefix>.csv` and `<prefix>.json`. The JSON manifest can be replayed with `pricegenerator replay`. A run of 100,000 candles or more asks for a second F3 press. At each completed chunk the workbench reports completed and total candles. It displays “Estimating…” until two chunks have completed, then estimates the remaining time from observed candles per second. Generation and export run alongside the editable form and preview.
+- **F4** saves `<prefix>.html` with the full interactive offline chart for up to 25,000 candles. Open the file in a browser when ready.
+- **Esc** dismisses the long-run confirmation or requests cancellation. The worker checks cancellation at generation chunk boundaries and before publishing complete files. **Ctrl+Q** requests cancellation and waits for staging cleanup before returning to the shell.
+
+The parent directory must exist. Output publication creates new names exclusively using hard links on the same filesystem. Choose a local directory that supports hard links. The CSV and manifest are staged together and published in separate filesystem operations. If the second operation fails, the workbench reports partial publication and leaves both public paths as they are. Use a new output prefix to export the pair again.
+
+## Reproduce the checks
+
+Install the candidate wheel as `candidate.whl[terminal,test]` using its actual filename. Run the tests from outside the checkout so the installed package is used.
+
+```bash
+python -m pip check
+python -m pytest -q /path/to/source/tests/test_workbench.py
+PRICEGENERATOR_WORKBENCH_LONG=1 python -m pytest -q /path/to/source/tests/test_workbench.py -k MillionCandleTerminalSmoke
+```
+
+In PowerShell set `$env:PRICEGENERATOR_WORKBENCH_LONG = '1'` before the last test. The long case uses the streaming API introduced in [#208](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/208), measures the short preview of a 150-candle draft and a 1,000,001-candle draft, and prints the estimate and elapsed time of the full export. The keyboard smoke uses Textual’s test driver at 80×24 and 120×32 with `NO_COLOR=1`. Use the same keyboard sequence in a native terminal to check the platform driver and terminal-mode restoration.
+
+The Linux observation used CPython 3.14.11 and an `xterm-256color` PTY with `NO_COLOR=1`. At 80×24 → 120×32 → 80×24, the scenario and focus survived F1 help and resize. The observer checked CSV and manifest parity with the CLI, interactive HTML export, replay, and restoration of terminal modes on exit. One observed F2 refresh took 20 ms from key input to decoded output. The installed test-driver run separately measured 9 ms and 4 ms to prepare previews for 150 and 1,000,001 candles. It displayed an ETA of 10 seconds after 20,000 candles and finished the export in 13.30 seconds. These timings describe those runs. Native Windows terminal behavior and assistive access need independent verification before production scope is considered.

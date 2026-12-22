@@ -42,18 +42,18 @@ def test_RejectInvalidChunkSizes(chunk_size):
 def test_ChunksAreLazyAndIndependentOfGlobalRandomState(monkeypatch):
     """Do not pre-generate future rows, and keep concurrent iterators independent."""
 
-    real_rows = streaming.GenerateRows
+    real_batches = streaming.GenerateBatches
     observed = []
 
-    def ObservedRows(config, rng):
+    def ObservedBatches(config, *, batch_size):
         """Count actual model steps instead of relying on allocation heuristics."""
 
-        for row in real_rows(config, rng):
-            observed.append(row)
+        for batch in real_batches(config, batch_size=batch_size):
+            observed.extend(batch)
 
-            yield row
+            yield batch
 
-    monkeypatch.setattr(streaming, "GenerateRows", ObservedRows)
+    monkeypatch.setattr(streaming, "GenerateBatches", ObservedBatches)
     config = GenerationConfig(horizon=11)
     iterator = GenerateChunks(config, chunk_size=3)
     assert observed == []
@@ -67,7 +67,7 @@ def test_ChunksAreLazyAndIndependentOfGlobalRandomState(monkeypatch):
 def test_PrematureModelTerminationIsExplicit(monkeypatch):
     """Detect a failed row model instead of silently returning fewer candles."""
 
-    monkeypatch.setattr(streaming, "GenerateRows", Mock(return_value=iter([])))
+    monkeypatch.setattr(streaming, "GenerateBatches", Mock(return_value=iter([])))
 
     with pytest.raises(RuntimeError, match="stopped"):
         list(GenerateChunks(GenerationConfig()))

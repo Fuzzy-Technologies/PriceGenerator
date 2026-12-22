@@ -7,7 +7,59 @@ python -m pip install '.[fuzzy]'
 ```
 
 The extra pins FuzzyRoutines 2.1.0 and uses its scalar API. Generation and
-replay work on Python 3.10–3.15 with the core installation.
+replay work on Python 3.13–3.15 with the core installation.
+
+## Market Stress on a chart
+
+`Chart`, `DisplayChart` and the `pricegenerator chart` command include a Market
+Stress pane in HTML when the extra is available. Hover a candle to see its time,
+score and both observed ratios. The line uses the profile's 0–1 scale. Equal
+inputs at or below their references give 0.25. Two ratios of at least 2 give
+0.75. Higher values describe a more unusual combination of range and volume.
+
+Run this example from the PriceGenerator 2.3 checkout.
+
+```sh
+python -m pip install '.[fuzzy]'
+python -m pricegenerator generate --seed 42 --horizon 128 --start 2026-01-01T00:00:00Z --timeframe-seconds 3600 --output prices.csv
+python -m pricegenerator chart prices.csv --output stress.html --no-view
+```
+
+Open `stress.html` locally. The same calculation is available for generated or
+imported OHLCV in Python.
+
+```python
+from pricegenerator import ReadCSV
+from pricegenerator.fuzzy_diagnostics import MarketStress
+
+stress = MarketStress(ReadCSV("prices.csv"), observation_window=10, reference_window=50)
+print(stress.tail())
+```
+
+Each result row carries the candle's original UTC timestamp. The observation
+window includes the current closed candle and the previous 9. The reference is
+the 50 earlier candles immediately before that observation window. The
+volatility proxy is mean intrabar `high - low` and activity is mean `volume`.
+Each observation mean is divided by its reference mean. Scheduled closures and
+other time gaps keep their timestamps, and the two windows count only recorded
+candles. Include only completed candles in an imported file.
+
+The first 59 rows are unavailable with default windows. A zero reference or
+nonfinite measurement leaves the affected ratio and the score unavailable at
+that candle. A zero observation over a positive reference is a valid ratio of
+zero. The browser draws unavailable scores as gaps and labels their status on
+hover. The ratios remain unclipped in both the result and the tooltip.
+
+The chart evaluates the same rule envelope in batches by integrating its
+clipped triangles and subtracting their overlapping areas. The scalar
+diagnostic below gives the complete FuzzyRoutines trace for any two inputs.
+In a local CPython 3.14.11 run with NumPy 2.3.5, a warmed `MarketStress` call
+on `Generate(GenerationConfig(seed=42, horizon=100_000))` took 15.7 ms and
+produced 99,941 scores. Building the whole offline HTML from a generated
+10,000-candle frame took 129 ms in the same run. These timings exclude
+generation and browser rendering.
+
+## Scalar diagnosis
 
 ```python
 import json
@@ -25,8 +77,8 @@ One choice is the population standard deviation of consecutive log close
 returns divided by reference volatility, and mean candle volume divided by
 reference mean volume. Use consistent cadence and a reference available at the
 observation time. Keep the source window, reference window and feature
-definitions with your experiment. The diagnostic receives the two already
-computed ratios.
+definitions with your experiment. The scalar diagnostic receives the two
+already computed ratios.
 
 The `relative-market-stress-v1` profile evaluates both inputs on the closed
 domain `[0, 2]`. For an evaluated coordinate `r`, the ordinary grade is
@@ -61,3 +113,5 @@ The [Bitstamp chronological holdout](evidence/reference-bitstamp-holdout.md)
 shows the frozen profile's score distribution, clipping and full traces on
 independently sourced hourly bars. The study uses a separate earlier window
 for its reference levels and reports descriptive results.
+
+[Русский](site/content/ru/scenario-guide.md#стресс-рынка)

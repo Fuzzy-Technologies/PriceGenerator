@@ -9,7 +9,7 @@ a separate release operation.
 
 ## Locked modern environment
 
-CPython 3.10–3.15 is the supported package window. Create one environment per
+CPython 3.13–3.15 is the supported package window. Create one environment per
 runtime when verifying support; installing on one version does not certify the
 others. From the repository:
 
@@ -21,7 +21,7 @@ python -m pip check
 python -m compileall -q pricegenerator tools tests
 ```
 
-`requirements.txt` installs the editable modern package with development/export
+`requirements.txt` installs the editable modern package with development/export/terminal
 extras under `requirements/modern.txt` constraints. Modern generation, analysis,
 indicators, SVG and offline HTML use no Bokeh, Jinja or TA backend. PNG/JPEG tests
 need the real `[export]` dependencies. Historical dependency locks and fixtures

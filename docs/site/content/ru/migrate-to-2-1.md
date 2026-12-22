@@ -20,7 +20,7 @@ redirect_from:
 
 ## Если ваш проект на 1.4.93
 
-Создайте отдельное окружение CPython 3.10–3.15 для текущей версии. В Python создайте `GenerationConfig` и вызовите `Generate(config)`. В командной строке для генерации служит подкоманда `generate`. Прежний `seed` сам по себе не воспроизведёт свечи из 1.x, поскольку изменился алгоритм. Для нового ряда сохраните манифест.
+Создайте отдельное окружение CPython 3.13–3.15 для текущей версии. В Python создайте `GenerationConfig` и вызовите `Generate(config)`. В командной строке для генерации служит подкоманда `generate`. Прежний `seed` сам по себе не воспроизведёт свечи из 1.x, поскольку изменился алгоритм. Для нового ряда сохраните манифест.
 
 Чтобы открыть старые данные командами `validate` и `chart`, приведите CSV к формату `datetime,open,high,low,close,volume` и переведите время в UTC. [Формат CSV](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#csv) · [Настройки графиков](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#charts)
 

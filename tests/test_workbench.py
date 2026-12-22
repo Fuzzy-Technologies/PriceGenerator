@@ -1,0 +1,369 @@
+"""Exercise optional terminal scenarios, file safety and installed CLI parity."""
+
+import asyncio
+from importlib.util import find_spec
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from threading import Event
+from time import monotonic
+
+import pytest
+
+from pricegenerator import streaming
+from pricegenerator.config import GenerationConfig
+from pricegenerator.generation import Generate
+from pricegenerator.workbench import session
+
+
+TERMINAL = pytest.mark.skipif(find_spec("textual") is None, reason="requires the terminal extra")
+LONG_SMOKE = pytest.mark.skipif(os.getenv("PRICEGENERATOR_WORKBENCH_LONG") != "1", reason="opt-in million-candle smoke")
+
+
+def _CLI(folder: Path, *arguments: str) -> None:
+    """Invoke the installed command adapter from the output directory."""
+
+    # Installed-parity subprocesses may use the wheel while the source gate measures checkout files.
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("COV_CORE_")}
+    subprocess.run([sys.executable, "-I", "-m", "pricegenerator", *arguments], cwd=folder, env=environment, check=True)
+
+
+async def _WaitFor(pilot, observed, *, seconds: float = 10):
+    """Wait for a visible worker outcome while yielding to the application loop."""
+
+    deadline = monotonic() + seconds
+    result = observed()
+
+    while not result and monotonic() < deadline:
+        await pilot.pause(0.02)
+        result = observed()
+
+    assert result, "the requested workbench status never appeared"
+
+    return result
+
+
+def test_PreviewIsOneBoundedPrefix() -> None:
+    """Compare the preview to the exact beginning of an ordinary full scenario."""
+
+    config = GenerationConfig(seed=52, timeframe_seconds=60)
+    preview = session.MakePreview(config)
+    assert preview.equals(Generate(config).head(session.PREVIEW_CANDLES)), "preview diverged from the seeded scenario"
+    compact = session.DrawCandles(preview, 20, 5)
+    assert "Last 10 of first 48" in compact and "█ up  ░ down" in compact, "preview lacks monochrome scope and legend"
+
+
+@pytest.mark.parametrize("replace_first", [False, True])
+def test_ProtectFilesCreatedDuringExport(tmp_path, monkeypatch, replace_first) -> None:
+    """A second-file collision reports partial publication and preserves each public name."""
+
+    job = session.PrepareExport(GenerationConfig(horizon=2), str(tmp_path / "scenario"))
+    csv, manifest = job.destinations
+    manifest.write_text("other writer", encoding="utf-8")
+    monkeypatch.setattr(streaming, "ExportScenario", None, raising=False)
+    link = os.link
+    same_file = Path.samefile
+    replacement = tmp_path / "replacement.csv"
+
+    if replace_first:
+        replacement.write_text("concurrent CSV writer", encoding="utf-8")
+
+    def Link(source, target) -> None:
+        """Replace the first public name while the second link fails."""
+
+        if target == manifest and replace_first:
+            assert csv.is_file(), "the CSV must have been published before the race"
+            replacement.replace(csv)
+
+        link(source, target)
+
+    def SameFile(path, other) -> bool:
+        """Expose path-based rollback as another unsafe publication attempt."""
+
+        assert path != csv, "an inode check cannot authorize unlinking a public path"
+
+        return same_file(path, other)
+
+    monkeypatch.setattr(os, "link", Link)
+    monkeypatch.setattr(Path, "samefile", SameFile)
+
+    with pytest.raises(OSError, match=r"Partial output\. Published scenario\.csv\. Could not create scenario\.json"):
+        session.RunExport(job, Event(), lambda *_: None)
+
+    assert manifest.read_text(encoding="utf-8") == "other writer", "race overwrote another writer's manifest"
+    content = csv.read_text(encoding="utf-8")
+
+    if replace_first:
+        assert content == "concurrent CSV writer", "publication failure removed or replaced a concurrent CSV"
+
+    else:
+        assert len(content.splitlines()) == 3, "the partially published CSV must be complete"
+
+    assert sorted(tmp_path.iterdir()) == [csv, manifest], "staging files leaked after a failed export"
+
+
+def test_CancelDuringStaging(tmp_path, monkeypatch) -> None:
+    """Cancellation after a generated chunk does not leave partial artifacts or a staging directory."""
+
+    job = session.PrepareExport(GenerationConfig(horizon=2), str(tmp_path / "scenario"))
+    token = Event()
+
+    def Stream(config, destination, *, chunk_size, progress):
+        """Simulate cancellation at the first completed chunk on disk."""
+
+        destination.write_text("staged content", encoding="utf-8")
+        token.set()
+        progress(1, config.horizon)
+
+    monkeypatch.setattr(streaming, "ExportScenario", Stream, raising=False)
+
+    with pytest.raises(session.Cancelled):
+        session.RunExport(job, token, lambda *_: None)
+
+    assert list(tmp_path.iterdir()) == [], "cancelled export left stale files"
+
+
+@TERMINAL
+@pytest.mark.parametrize("request_preview", [False, True])
+def test_PreviewRetainsTheLatestRequest(monkeypatch, request_preview) -> None:
+    """A slow preview keeps only the latest F2 request and reports stale data accurately."""
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench import app as workbench_app
+
+    started = Event()
+    release = Event()
+    seeds = []
+
+    def Preview(config):
+        """Hold the initial preview until the user has edited the draft."""
+
+        seeds.append(config.seed)
+
+        if config.seed == 0:
+            started.set()
+            assert release.wait(15), "the keyboard interaction failed to release the initial preview"
+
+        return session.MakePreview(config)
+
+    monkeypatch.setattr(workbench_app, "MakePreview", Preview)
+
+    async def Interact() -> None:
+        """Edit seed twice and exercise queued and unrequested draft changes."""
+
+        app = workbench_app.Workbench()
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            status = app.query_one("#status", Static)
+            preview = app.query_one("#preview", Static)
+            await _WaitFor(pilot, started.is_set)
+            await pilot.press("end", "ctrl+u", "7")
+
+            if request_preview:
+                await pilot.press("f2")
+
+            await pilot.press("end", "ctrl+u", "8")
+
+            if request_preview:
+                await pilot.press("f2")
+                assert "Preview queued" in status.render().plain, "the second F2 request was lost"
+
+            assert seeds == [0], "rapid preview requests started overlapping workers"
+            release.set()
+
+            if request_preview:
+                await _WaitFor(pilot, lambda: "Preview ready" in status.render().plain)
+                assert seeds == [0, 8], "the worker ran an obsolete request instead of just the latest draft"
+                assert preview.render().plain.startswith("Preview\n"), "the queued result is still marked stale"
+
+            else:
+                await _WaitFor(pilot, lambda: "Draft changed" in status.render().plain)
+                assert seeds == [0], "unsubmitted edits unexpectedly started a preview"
+                assert preview.render().plain.startswith("Stale preview"), "old output is shown as current after the draft changed"
+
+            await pilot.press("ctrl+q")
+
+    try:
+        asyncio.run(Interact())
+
+    finally:
+        release.set()
+
+
+@TERMINAL
+def test_KeyboardResizeExportAndReplay(tmp_path, monkeypatch) -> None:
+    """Drive the same keyboard actions used in a terminal and compare actual exported data."""
+
+    from textual.widgets import Input, Static
+
+    from pricegenerator.workbench.app import Workbench
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    async def Interact() -> None:
+        """Edit the draft, retain focus during resize and export its reproducible outputs."""
+
+        app = Workbench()
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            status = app.query_one("#status", Static)
+            preview = app.query_one("#preview", Static)
+            await _WaitFor(pilot, lambda: "Preview ready" in status.render().plain)
+            original = preview.render().plain
+            assert app.focused.id == "seed", "the form must start on the seed"
+            assert app.query_one("#preview").region.x > app.query_one("#interval").region.x, "80-column preview must be alongside the draft"
+            await pilot.press("end", "ctrl+u", "4", "2", "tab", "tab", "end", "ctrl+u", "6", "0")
+            assert app.focused.id == "interval", "tab order must follow the scenario fields"
+            assert "Stale preview" in preview.render().plain, "old candles were presented as the edited draft"
+            assert "F1 Help" in app.query_one("#keys", Static).render().plain, "keyboard help is missing from the action strip"
+            await pilot.press("f1")
+            assert "[Commands]" in app.query_one("#heading", Static).render().plain, "F1 did not show the command reference"
+            await pilot.press("down", "escape")
+            assert app.focused.id == "interval", "leaving help did not restore the previous field"
+            assert "Stale preview" in preview.render().plain, "help changed the retained preview provenance"
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: "Preview ready" in status.render().plain)
+            assert preview.render().plain != original, "F2 did not generate the edited seed"
+            await pilot.resize_terminal(120, 32)
+            assert "First 48 candles" in preview.render().plain, "resize did not use wider chart geometry"
+            await pilot.resize_terminal(80, 24)
+            assert app.focused.id == "interval", "resize moved keyboard focus"
+            assert app.query_one("#interval", Input).value == "60", "resize replaced the interval draft"
+            await pilot.press("f3")
+            await _WaitFor(pilot, lambda: "Saved scenario.csv, scenario.json" in status.render().plain)
+            await pilot.press("f4")
+            await _WaitFor(pilot, lambda: "Saved scenario.html" in status.render().plain)
+            await pilot.press("f3")
+            assert "already exists" in status.render().plain, "export failed to explain an existing output"
+            await pilot.press("end", "ctrl+u", "0", "f2")
+            assert "Invalid scenario" in status.render().plain, "invalid interval did not explain the validation failure"
+            await pilot.press("f4")
+            assert "Export blocked" in status.render().plain, "invalid interval reached the exporter"
+            await pilot.press("ctrl+q")
+
+    asyncio.run(Interact())
+    _CLI(tmp_path, "generate", "--seed", "42", "--timeframe-seconds", "60", "--output", "cli.csv", "--manifest", "cli.json")
+    _CLI(tmp_path, "replay", "scenario.json", "--output", "replay.csv")
+    exported = (tmp_path / "scenario.json").read_bytes()
+    assert json.loads(exported) == json.loads((tmp_path / "cli.json").read_bytes()), "manifest or scenario identity differs from CLI"
+    actual_csv = (tmp_path / "scenario.csv").read_bytes()
+    assert actual_csv == (tmp_path / "cli.csv").read_bytes(), "terminal OHLCV CSV differs from CLI"
+    assert actual_csv == (tmp_path / "replay.csv").read_bytes(), "manifest replay changed output"
+    html = (tmp_path / "scenario.html").read_text(encoding="utf-8")
+    assert 'id="chart-spec"' in html and "PriceGeneratorView.Mount" in html, "export lacks the interactive chart specification or local runtime"
+
+
+@TERMINAL
+def test_LongWarningProgressAndCancel(tmp_path, monkeypatch) -> None:
+    """Exercise warning, pending cancellation, observed ETA and keyboard handling deterministically."""
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench.app import Workbench
+
+    monkeypatch.chdir(tmp_path)
+    release = Event()
+
+    def Stream(config, destination, *, chunk_size, progress):
+        """Hold the test worker between observed chunks until the keyboard test can cancel."""
+
+        destination.write_text("staged data", encoding="utf-8")
+        progress(chunk_size, config.horizon)
+        progress(2 * chunk_size, config.horizon)
+        assert release.wait(10), "keyboard test did not release the staging worker"
+        progress(3 * chunk_size, config.horizon)
+
+    monkeypatch.setattr(streaming, "ExportScenario", Stream, raising=False)
+
+    async def Interact() -> None:
+        """Show a warning, then cancel the confirmed export with the retained draft intact."""
+
+        app = Workbench(GenerationConfig(horizon=session.LONG_RUN, timeframe_seconds=60))
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            status = app.query_one("#status", Static)
+            await _WaitFor(pilot, lambda: "Preview ready" in status.render().plain)
+            await pilot.press("f3")
+            assert "Long run" in status.render().plain and not list(tmp_path.iterdir()), "warning began writing without confirmation"
+            await pilot.press("escape")
+            assert "Long run cancelled" in status.render().plain, "Escape failed to disarm the warning"
+            await pilot.press("f3", "f3")
+            await _WaitFor(pilot, lambda: "20,000/100,000 candles · ETA" in status.render().plain)
+            await pilot.press("tab", "f2")
+            assert app.focused.id == "horizon", "the worker blocked keyboard navigation"
+            await pilot.press("escape")
+            release.set()
+            await _WaitFor(pilot, lambda: "Export cancelled" in status.render().plain)
+            assert not list(tmp_path.iterdir()), "cancelled worker published or leaked files"
+
+    try:
+        asyncio.run(Interact())
+
+    finally:
+        release.set()
+
+
+@TERMINAL
+@LONG_SMOKE
+def test_MillionCandleTerminalSmoke(tmp_path, monkeypatch, capsys) -> None:
+    """Observe actual preview time, warning, ETA and completion using the streaming engine."""
+
+    from pricegenerator.workbench.app import Workbench
+
+    assert hasattr(streaming, "ExportScenario"), "the long smoke requires the streaming scenario implementation"
+    monkeypatch.chdir(tmp_path)
+    history: list[tuple[str, float]] = []
+
+    class ObservedWorkbench(Workbench):
+        """Observe only the statuses presented to the user."""
+
+        def _ShowStatus(self, text: str) -> None:
+            """Record the exact displayed estimate and actual completion time."""
+
+            super()._ShowStatus(text)
+            history.append((text, monotonic()))
+
+    async def Interact(horizon: int, *, export: bool = False) -> None:
+        """Measure the preview then exercise keyboard navigation during a full export."""
+
+        history.clear()
+        app = ObservedWorkbench(GenerationConfig(horizon=horizon, timeframe_seconds=60))
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            await _WaitFor(pilot, lambda: next(((line, at) for line, at in history if line == "Preview ready"), None))
+            preview_elapsed = history[-1][1] - next(at for line, at in history if line == "Generating preview…")
+
+            with capsys.disabled():
+                print(f"{horizon:,}-candle draft preview elapsed {preview_elapsed:.3f}s")
+
+            if not export:
+                return
+
+            await pilot.press("f3")
+            assert "Long run: 1,000,001 candles" in history[-1][0], "long-run warning was absent"
+            await pilot.press("f3")
+            await pilot.press("tab")
+            await pilot.resize_terminal(120, 32)
+            assert app.focused.id == "horizon", "keyboard focus was lost during the resize"
+            await pilot.resize_terminal(80, 24)
+            estimate = await _WaitFor(pilot, lambda: next((line for line, _ in history if "ETA" in line), ""), seconds=45)
+            saved = await _WaitFor(pilot, lambda: next((line for line, _ in history if line.startswith("Saved ")), ""), seconds=180)
+
+            with capsys.disabled():
+                print(estimate)
+                print(saved)
+
+    asyncio.run(Interact(150))
+    asyncio.run(Interact(1_000_001, export=True))
+    assert any("0/1,000,001 candles · Estimating…" in line for line, _ in history), "ETA appeared before observing throughput"
+    assert any("1,000,001/1,000,001 candles" in line for line, _ in history), "completion did not reach the total"
+    manifest = json.loads((tmp_path / "scenario.json").read_text(encoding="utf-8"))
+    assert re.fullmatch(r"[0-9a-f]{64}", manifest["fingerprint"]), "missing full-series fingerprint"
+
+    with (tmp_path / "scenario.csv").open(encoding="utf-8") as stream:
+        assert sum(1 for _ in stream) == 1_000_002, "expected one header and exactly 1,000,001 candles"

@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pricegenerator.config import COUNT_MODEL_ID, GenerationConfig
+from pricegenerator.config import GenerationConfig
+from pricegenerator.rng import RNG_ENGINE_CHOICES
 
 
 def _JSONPairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -63,6 +64,7 @@ def _GenerationArguments(parser: argparse.ArgumentParser) -> None:
 
     parser.add_argument("--config", type=Path, help="JSON GenerationConfig; explicit flags override fields.")
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--rng-engine", choices=RNG_ENGINE_CHOICES, help="Random engine (default: python).")
     parser.add_argument("--horizon", type=int)
     parser.add_argument("--start", help="Timezone-aware ISO timestamp.")
     parser.add_argument("--timeframe-seconds", type=int)
@@ -76,9 +78,12 @@ def _ReadConfiguration(arguments: argparse.Namespace) -> GenerationConfig:
     if not isinstance(configuration, dict):
         raise ValueError("configuration JSON must be an object")
 
-    for name in ("seed", "horizon", "start", "timeframe_seconds"):
+    for name in ("seed", "horizon", "start", "timeframe_seconds", "rng_engine"):
         if getattr(arguments, name) is not None:
             configuration[name] = getattr(arguments, name)
+
+    if getattr(arguments, "model", None):
+        configuration["model"] = arguments.model
 
     return GenerationConfig.FromDict(configuration)
 
@@ -100,8 +105,11 @@ def _Parser() -> argparse.ArgumentParser:
     _GenerationArguments(generate)
     generate.add_argument("--output", type=Path, required=True)
     generate.add_argument("--manifest", type=Path)
+    generate.add_argument("--model", choices=("regime_v2", "regime_v3", "scripted_v1", "bootstrap_v1"))
+    generate.add_argument("--reference", type=Path, help="Source CSV for bootstrap_v1 only.")
     replay = commands.add_parser("replay", help="Verify a manifest and reproduce canonical OHLCV.")
     replay.add_argument("input", type=Path)
+    replay.add_argument("--reference", type=Path, help="Original source CSV for bootstrap_v1 only.")
     replay.add_argument("--output", type=Path, required=True)
     replay.add_argument("--allow-environment-change", action="store_true", help="Still require exact fingerprint equality.")
     validate = commands.add_parser("validate", help="Validate canonical CSV and print structural evidence.")
@@ -147,37 +155,71 @@ def _Parser() -> argparse.ArgumentParser:
     replay_ensemble.add_argument("input", type=Path)
     replay_ensemble.add_argument("--allow-environment-change", action="store_true", help="Still require exact fingerprint equality.")
 
+    for command in (generate, replay, monte_carlo, replay_ensemble):
+        command.add_argument("--chunk-size", type=int, default=10_000, help="Candles per working chunk (default: 10000).")
+
     return parser
+
+
+def _SeriesConfiguration(arguments):
+    """Keep named empirical and scripted inputs separate from regime settings."""
+
+    from pricegenerator.extended_models import BootstrapConfig, ScriptedConfig
+
+    if arguments.model not in ("bootstrap_v1", "scripted_v1"):
+        return _ReadConfiguration(arguments)
+
+    if arguments.rng_engine is not None or (arguments.seed is not None and arguments.model == "scripted_v1"):
+        raise ValueError("The selected model does not support this RNG override")
+
+    model = BootstrapConfig if arguments.model == "bootstrap_v1" else ScriptedConfig
+    values = model().ToDict()
+
+    if arguments.config is not None:
+        supplied = _ReadJSON(arguments.config)
+
+        if not isinstance(supplied, dict):
+            raise ValueError("configuration JSON must be an object")
+
+        values.update(supplied)
+
+    for name in ("seed", "start", "timeframe_seconds", "horizon"):
+        value = getattr(arguments, name)
+
+        if value is not None:
+            values["count" if name == "horizon" else name] = value
+
+    return model.FromDict(values)
 
 
 def _Execute(arguments: argparse.Namespace) -> None:
     """Perform an already parsed operation using the public feature boundaries."""
 
-    from pricegenerator.io import ReadCSV, WriteCSV
+    from pricegenerator.io import ReadCSV
 
     if arguments.command == "generate":
-        from pricegenerator.generation import Generate
-        from pricegenerator.scenario import CreateManifest
+        from pricegenerator.streaming import ExportScenario, _Stream
 
-        _DistinctPaths([arguments.config], [arguments.output, arguments.manifest])
-        config = _ReadConfiguration(arguments)
-        data = Generate(config)
-        WriteCSV(data, arguments.output, volume_as_count=config.model == COUNT_MODEL_ID)
+        _DistinctPaths([arguments.config, arguments.reference], [arguments.output, arguments.manifest])
+        config = _SeriesConfiguration(arguments)
+        reference = ReadCSV(arguments.reference) if arguments.reference else None
 
         if arguments.manifest is not None:
-            _WriteJSON(CreateManifest(config, data), arguments.manifest)
+            manifest = ExportScenario(config, arguments.output, chunk_size=arguments.chunk_size, reference=reference)
+            _WriteJSON(manifest, arguments.manifest)
+
+        else:
+            _Stream(config, arguments.output, arguments.chunk_size, reference, None, record=False)
 
     elif arguments.command == "replay":
-        from pricegenerator.scenario import Replay
+        from pricegenerator.streaming import ReplayToCSV
 
-        _DistinctPaths([arguments.input], [arguments.output])
-        manifest = _ReadJSON(arguments.input)
-
-        if not isinstance(manifest, dict):
-            raise ValueError("manifest JSON must be an object")
-
-        data = Replay(manifest, strict_environment=not arguments.allow_environment_change)
-        WriteCSV(data, arguments.output, volume_as_count=manifest["model"] == COUNT_MODEL_ID)
+        _DistinctPaths([arguments.input, arguments.reference], [arguments.output])
+        ReplayToCSV(
+            _ReadJSON(arguments.input), arguments.output, chunk_size=arguments.chunk_size,
+            strict_environment=not arguments.allow_environment_change,
+            reference=ReadCSV(arguments.reference) if arguments.reference else None,
+        )
 
     elif arguments.command == "validate":
         from pricegenerator.scenario import Fingerprint
@@ -244,7 +286,7 @@ def _Execute(arguments: argparse.Namespace) -> None:
         from pricegenerator.monte_carlo import ChartEnsemble, CreateEnsembleManifest, RunEnsemble
 
         _DistinctPaths([arguments.config], [arguments.output, arguments.manifest, arguments.chart])
-        report = RunEnsemble(_ReadConfiguration(arguments), path_count=arguments.paths, workers=arguments.workers)
+        report = RunEnsemble(_ReadConfiguration(arguments), path_count=arguments.paths, workers=arguments.workers, chunk_size=arguments.chunk_size)
 
         if arguments.chart is not None:
             ChartEnsemble(report, arguments.chart)
@@ -259,7 +301,7 @@ def _Execute(arguments: argparse.Namespace) -> None:
 
         _DistinctPaths([arguments.input], [arguments.output, arguments.chart])
         report = ReplayEnsemble(
-            _ReadJSON(arguments.input), workers=arguments.workers,
+            _ReadJSON(arguments.input), workers=arguments.workers, chunk_size=arguments.chunk_size,
             strict_environment=not arguments.allow_environment_change,
         )
 

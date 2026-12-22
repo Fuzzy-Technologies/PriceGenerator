@@ -25,6 +25,8 @@ On hourly Bitstamp BTC/USD, all 16 fitted runs met the stated tolerances for ret
 
 ## Install
 
+PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
+
 [PriceGenerator 2.2.1 on PyPI](https://pypi.org/project/pricegenerator/2.2.1/)
 
 PriceGenerator 2.2.1 supports CPython 3.10–3.15.
