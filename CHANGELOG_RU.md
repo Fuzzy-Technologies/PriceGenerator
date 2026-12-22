@@ -7,6 +7,7 @@
 ## 2.3 (в разработке)
 
 - Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
+- Выбирайте между PCG64 и стандартным генератором Python. Выгружайте большие ряды и ансамбли по частям, смотрите свечи в терминале и переключайтесь между Market Stress и Bulls/Bears на офлайн-графике. [PriceGenerator 2.3 в картинках](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/)
 
 ## 2.2.1
 
