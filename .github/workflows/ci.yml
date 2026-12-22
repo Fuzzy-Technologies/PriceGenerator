@@ -54,21 +54,6 @@ jobs:
         run: python tools/release_install.py dist
       - name: Test the installed scalar fuzzy extra in clean environments
         run: python tools/release_install.py dist --fuzzy
-      - name: Select the last excluded interpreter for a negative install check
-        if: matrix.python-version == '3.13'
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: "3.12"
-      - name: Require pip to reject this wheel specifically for its Python floor
-        if: matrix.python-version == '3.13'
-        run: |
-          test "$(python -c 'import sys; print(sys.version_info[:2])')" = "(3, 12)"
-          if python -m pip install --no-index --no-deps --ignore-installed dist/*.whl > rejection.log 2>&1; then
-            echo 'Python 3.12 unexpectedly installed the wheel'
-            exit 1
-          fi
-          cat rejection.log
-          grep -Ei 'pricegenerator.*requires a different Python.*3[.]12.*>=3[.]13' rejection.log
       - name: Retain build and test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -79,6 +64,41 @@ jobs:
             ci-reports/
           if-no-files-found: warn
           retention-days: 14
+
+  excluded-python:
+    # Preserve the protected version checks with a real installation test on each retired interpreter.
+    name: quality (${{ matrix.excluded }})
+    needs: quality
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        excluded: ["3.10", "3.11", "3.12"]
+    steps:
+      - name: Require the full supported Python matrix
+        run: test "${{ needs.quality.result }}" = success
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: pr-evidence-python-3.13
+          path: candidate
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "${{ matrix.excluded }}"
+      - name: Require pip to reject the verified wheel specifically for its Python floor
+        env:
+          EXCLUDED: "${{ matrix.excluded }}"
+        working-directory: candidate/dist
+        run: |
+          sha256sum --check SHA256SUMS
+          test "$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "$EXCLUDED"
+          if python -m pip install --no-index --no-deps --ignore-installed ./*.whl > rejection.log 2>&1; then
+            echo "Python $EXCLUDED unexpectedly installed the wheel"
+            exit 1
+          fi
+          cat rejection.log
+          grep -i 'pricegenerator.*requires a different Python' rejection.log | grep -F "$EXCLUDED." | grep -F '>=3.13'
 
   windows-installed-smoke:
     name: ${{ matrix.check }}
