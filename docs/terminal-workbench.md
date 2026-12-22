@@ -20,6 +20,10 @@ The workbench runs offline and writes local files. The standard `pricegenerator`
 
 The parent directory must exist. Output publication creates new names exclusively using hard links on the same filesystem. Choose a local directory that supports hard links. The CSV and manifest are staged together and published in separate filesystem operations. If the second operation fails, the workbench reports partial publication and leaves both public paths as they are. Use a new output prefix to export the pair again.
 
+For an in-terminal PNG preview, install `pricegenerator[terminal-png]` and run `python -m pricegenerator.workbench --preview png`. F2 renders the same 48-candle preview with PriceGenerator's existing PNG exporter and keeps the image in memory. The preview uses Sixel, which Windows Terminal added in version 1.22. The workbench falls back to the text chart when Sixel is unavailable, the required dependencies are missing, or `NO_COLOR` is set. This includes Kitty-only terminals because the widget's capability probe cannot reliably verify the graphics response or support for the required image placeholders. F4 still saves the interactive HTML file. [Terminal support matrix](https://pypi.org/project/textual-image/)
+
+The optional display adapter uses `textual-image` 0.14.4 (LGPL-3.0-or-later). It is installed separately from the core and the text workbench.
+
 ## Reproduce the checks
 
 Install the candidate wheel as `candidate.whl[terminal,test]` using its actual filename. Run the tests from outside the checkout so the installed package is used.

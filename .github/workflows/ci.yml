@@ -38,7 +38,8 @@ jobs:
       - name: Install locked modern tools and runtime
         run: |
           python -m pip install -r requirements/ci.txt
-          python -m pip install -c requirements/modern.txt '.[export,terminal]'
+          python -m pip install -c requirements/modern.txt '.[terminal-png]'
+          python -I -c "import resvg_py, textual_image.widget"
           python --version
           python -m pip freeze
           python -m pip check
@@ -161,11 +162,21 @@ jobs:
           python -I -m pricegenerator generate --seed 0 --horizon 48 --output core.csv
           python -m pip install -c requirements/modern.txt "${wheel[0]}[terminal,test]"
           python -m pip check
-          python -I -c "import textual; from pricegenerator.workbench.app import Workbench"
+          python -I -c "from importlib.util import find_spec; import textual; from pricegenerator.workbench.app import Workbench; assert find_spec('textual_image') is None"
           if grep -q '^def ExportScenario(' pricegenerator/streaming.py; then
             export PRICEGENERATOR_WORKBENCH_LONG=1
           fi
           python -I -m pytest -q --import-mode=importlib tests/test_workbench.py
+      - name: Exercise the optional PNG widget from the installed wheel
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          wheel=(dist/*.whl)
+          python -m pip install -c requirements/modern.txt "${wheel[0]}[terminal-png]"
+          python -m pip check
+          python -I -c "import resvg_py, textual_image.widget"
+          python -I -m pytest -q --import-mode=importlib tests/test_workbench.py -k PNG
       - name: Drive the installed app through Windows ConPTY
         if: runner.os == 'Windows'
         env:
