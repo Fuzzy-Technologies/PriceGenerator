@@ -38,7 +38,7 @@ jobs:
       - name: Install locked modern tools and runtime
         run: |
           python -m pip install -r requirements/ci.txt
-          python -m pip install -c requirements/modern.txt '.[export]'
+          python -m pip install -c requirements/modern.txt '.[export,terminal]'
           python --version
           python -m pip freeze
           python -m pip check
@@ -93,3 +93,45 @@ jobs:
           python -m build
           python tools/release_verify.py --artifacts dist
           python tools/release_install.py dist
+
+  installed-workbench:
+    name: Workbench on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Exercise the installed wheel with and without Textual
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          wheel=(dist/*.whl)
+          python -m pip install -c requirements/modern.txt "${wheel[0]}"
+          python -I -c "from importlib.util import find_spec; assert find_spec('textual') is None"
+          python -I -m pricegenerator generate --seed 0 --horizon 48 --output core.csv
+          python -m pip install -c requirements/modern.txt "${wheel[0]}[terminal,test]"
+          python -m pip check
+          python -I -c "import textual; from pricegenerator.workbench.app import Workbench"
+          if grep -q '^def ExportScenario(' pricegenerator/streaming.py; then
+            export PRICEGENERATOR_WORKBENCH_LONG=1
+          fi
+          python -I -m pytest -q --import-mode=importlib tests/test_workbench.py
+      - name: Drive the installed app through Windows ConPTY
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
+        run: |
+          python -m pip install pywinpty==3.1.2 pyte==0.8.2 wcwidth==0.9.6
+          python -m pip check
+          python -I tools/workbench_windows.py
