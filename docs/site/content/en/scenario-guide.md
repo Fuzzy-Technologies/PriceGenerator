@@ -81,6 +81,29 @@ for draw order, exact formulas and boundary rules, and the
 [scripted numerical tests](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/tests/test_regime_v2_oracles.py)
 for hand-derived cases.
 
+## Choose a random engine
+
+Use `rng_engine="pcg64"` in `GenerationConfig` or `"rng_engine": "pcg64"`
+in JSON to select NumPy PCG64. The default `python` engine preserves seeded
+2.2.1 OHLCV sequences, including seed zero. The same seed selects a different
+sequence under PCG64. Each engine reproduces its own sequence across chunk
+sizes and worker counts in the same runtime environment.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+prices = Generate(GenerationConfig(seed=0, horizon=120, timeframe_seconds=60, rng_engine="pcg64"))
+```
+
+```sh
+python -m pricegenerator generate --seed 0 --horizon 120 --timeframe-seconds 60 --rng-engine pcg64 --output prices.csv --manifest scenario.json
+python -m pricegenerator monte-carlo --seed 0 --horizon 120 --timeframe-seconds 60 --paths 4 --rng-engine pcg64 --output ensemble.json --manifest ensemble-manifest.json
+```
+
+The CLI flag takes precedence over the JSON field. Single-path and ensemble
+manifests record the selected engine and its draw scheme. Replay also supports
+2.2.1 manifests with their Python engine, recorded environment and fingerprints.
+
 ## Inspect the result and keep provenance
 
 From the quick start's example directory, run:

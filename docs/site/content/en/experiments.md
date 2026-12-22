@@ -99,6 +99,57 @@ On a Linux x86-64 server with an AMD EPYC 9V74, one Python process generated **1
 
 Each column shows its own median over five fresh processes per size. The benchmark used the PyPI 2.2.1 package with CPython 3.14.10, pandas 2.3.3, NumPy 2.3.5 and seed 42. The timer covered `Generate` and `WriteCSV`, including their validation and the buffered local file write. Imports, warm-up, checksums and chart rendering took place outside the measured stages or were omitted. The host and storage affect the result.
 
-One series can contain up to **1,000,000 candles**. Monte Carlo supports 2–10,000 paths with at most **1,000,000 candles across them all**. For 32 equal-length paths this allows up to 31,250 candles per path. To measure your own machine, download the script and run `python -I measure_generation.py 1000000` with 2.2.1 installed. [Benchmark script](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Timings and CSV checksums (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
+### Compare Python and PCG64 on the same host
+
+On an AMD EPYC 9V45 Linux host, PCG64 generated the complete validated
+one-million-row, one-minute OHLCV DataFrame in **0.67 seconds**, about
+**1.50 million candles/s**. Five fresh processes per engine used seed 42,
+CPython 3.14.11, pandas 2.3.3 and NumPy 2.3.5.
+
+| Runtime and engine | Generate (median) | Write CSV (median) | Peak process RSS during generation |
+| :----------------- | ----------------: | -----------------: | ---------------------------------: |
+| PyPI 2.2.1 Python  | 2.77 s            | 4.11 s             | 405.4 MiB                          |
+| Checkout Python    | 3.21 s            | 3.89 s             | 405.5 MiB                          |
+| Checkout PCG64     | 0.67 s            | 3.86 s             | 230.9 MiB                          |
+
+The Python runs wrote byte-identical CSVs. PCG64 used its own random sequence.
+Peak RSS includes imports, warm-up and the complete table. CSV writing was
+timed separately, including integer-volume formatting and closing the file.
+The script and JSON record the individual runs and output checksums.
+[Benchmark evidence](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-rng.json)
+
+From the checkout, use the same installed dependency versions for both runtimes.
+
+```sh
+python -m pip install --target build/released-pricegenerator --no-deps pricegenerator==2.2.1
+python -m tools.benchmark_rng --released-package-path build/released-pricegenerator --output build/rng-speed.json
+```
+
+### Streaming in 2.3
+
+Version 2.2.1 capped each series and the combined ensemble at one million
+candles. In 2.3, the timeline must still fit the supported timestamp range.
+Generate 1,000,001 candles and an independent 8 × 150,001 ensemble, then
+change the chunk size and worker count. Each pair of outputs should match
+byte for byte in the same environment.
+
+```sh
+pricegenerator generate --seed 42 --timeframe-seconds 60 --horizon 1000001 --rng-engine pcg64 --chunk-size 8191 --output bars.csv --manifest bars.json
+pricegenerator replay bars.json --chunk-size 12347 --output copy.csv
+pricegenerator monte-carlo --seed 42 --timeframe-seconds 60 --paths 8 --horizon 150001 --rng-engine pcg64 --workers 2 --chunk-size 17011 --output report.json --manifest run.json
+pricegenerator replay-ensemble run.json --workers 1 --chunk-size 19997 --output repeat.json
+```
+
+CSV export keeps a working chunk in memory and replaces the destination only
+after validation. In Python, use `ExportScenario` and `ReplayToCSV` from
+`pricegenerator.streaming`. For `--model scripted_v1`, supply events via
+`--config`. For `--model bootstrap_v1`, pass the original CSV as `--reference`
+on both generation and replay. The source table remains in memory.
+
+Large ensembles need 8 bytes of temporary storage per candle. The three
+quantile series in the report remain in memory. Choose 2–10,000 paths and
+1–8 workers.
+
+To measure your own machine, download the script and run `python -I measure_generation.py 1000000` with 2.2.1 installed. [Benchmark script](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Timings and CSV checksums (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
 
 [Русский](../ru/experiments.md)

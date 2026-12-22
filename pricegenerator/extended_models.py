@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from pricegenerator._version import __version__
-from pricegenerator.market_data import ValidateOHLCV
+from pricegenerator.market_data import TimeframeNanoseconds, ValidateOHLCV
 from pricegenerator.scenario import Environment, Fingerprint
 
 
@@ -58,8 +58,8 @@ def _Finite(value: float, name: str, minimum: float | None = None) -> None:
         raise ValueError(f"{name} must be >= {minimum}")
 
 
-def _Times(start: datetime | str, count: int, timeframe_seconds: int) -> pd.DatetimeIndex:
-    """Construct an explicit regular UTC timeline without wall-clock defaults."""
+def _Start(start: datetime | str, count: int, timeframe_seconds: int) -> pd.Timestamp:
+    """Validate both endpoints in constant space before creating any rows."""
 
     try:
         timestamp = pd.Timestamp(start)
@@ -71,7 +71,13 @@ def _Times(start: datetime | str, count: int, timeframe_seconds: int) -> pd.Date
         raise ValueError("start must contain an explicit timezone")
 
     try:
-        return pd.date_range(timestamp.tz_convert("UTC"), periods=count, freq=pd.Timedelta(seconds=timeframe_seconds)).as_unit("ns")
+        timestamp = timestamp.tz_convert("UTC").as_unit("ns")
+        step = TimeframeNanoseconds(timeframe_seconds)
+
+        if timestamp.value + (count - 1) * step > pd.Timestamp.max.value:
+            raise ValueError("Last candle is outside the timestamp range")
+
+        return timestamp
 
     except (ValueError, OverflowError) as error:
         raise ValueError("Scenario timeline exceeds nanosecond timestamp range") from error
@@ -112,13 +118,10 @@ class BootstrapConfig:
         _Integer(self.timeframe_seconds, "timeframe_seconds", 1)
         _Finite(self.initial_price, "initial_price", 0)
 
-        if self.count > 1_000_000:
-            raise ValueError("count exceeds the one-million-candle limit")
-
         if self.initial_price == 0:
             raise ValueError("initial_price must be strictly positive")
 
-        timestamp = _Times(self.start, self.count, self.timeframe_seconds)[0]
+        timestamp = _Start(self.start, self.count, self.timeframe_seconds)
         object.__setattr__(self, "start", timestamp)
 
     def ToDict(self) -> dict:
@@ -150,6 +153,14 @@ def Bootstrap(reference: pd.DataFrame, config: BootstrapConfig | None = None) ->
     if not isinstance(settings, BootstrapConfig):
         raise TypeError("Bootstrap requires a BootstrapConfig")
 
+    from pricegenerator.streaming import GenerateChunks
+
+    return pd.concat(GenerateChunks(settings, reference=reference), ignore_index=True)
+
+
+def _BootstrapRows(reference, settings, chunk_size):
+    """Retain the previous close and partial source block across chunks."""
+
     source = ValidateOHLCV(reference)
     _PositivePrices(source)
 
@@ -173,31 +184,41 @@ def Bootstrap(reference: pd.DataFrame, config: BootstrapConfig | None = None) ->
                                 np.log(source["low"].to_numpy()) - np.log(np.minimum(opens, closes)),
                                 source["volume"].to_numpy()))
     rng = np.random.Generator(np.random.PCG64(settings.seed))
-    block_count = math.ceil(settings.count / settings.block_length)
-    starts = rng.integers(0, len(source) - settings.block_length + 1, size=block_count)
-    indices = (starts[:, None] + np.arange(settings.block_length)).reshape(-1)[:settings.count]
-    rows = []
+    indices = _BootstrapIndices(rng, len(source), settings, chunk_size)
     previous_close = settings.initial_price
 
     try:
-        for gap, body, upper_log_ratio, lower_log_ratio, volume in geometry[indices]:
+        for index in indices:
+            gap, body, upper_log_ratio, lower_log_ratio, volume = geometry[index]
             log_opening = math.log(previous_close) + float(gap)
             log_closing = log_opening + float(body)
             opening = math.exp(log_opening)
             closing = math.exp(log_closing)
             high = math.exp(max(log_opening, log_closing) + float(upper_log_ratio))
             low = math.exp(min(log_opening, log_closing) + float(lower_log_ratio))
-            rows.append((opening, high, low, closing, volume))
             previous_close = closing
+
+            yield opening, high, low, closing, volume
 
     except OverflowError as error:
         raise ValueError("Bootstrap path overflowed; shorten horizon or rebase reference") from error
 
-    frame = pd.DataFrame(rows, columns=["open", "high", "low", "close", "volume"])
-    frame.insert(0, "datetime", _Times(settings.start, settings.count, settings.timeframe_seconds))
-    _PositivePrices(frame)
 
-    return ValidateOHLCV(frame)
+def _BootstrapIndices(rng, source_size, settings, chunk_size):
+    """Draw blocks in bounded groups and truncate only the final sampled block."""
+
+    length = settings.block_length
+    remaining = settings.count
+    batch_size = max(1, chunk_size // length)
+
+    while remaining:
+        blocks = min(batch_size, (remaining + length - 1) // length)
+
+        for start in rng.integers(0, source_size - length + 1, size=blocks):
+            size = min(length, remaining)
+            remaining -= size
+
+            yield from range(int(start), int(start) + size)
 
 
 @dataclass(frozen=True)
@@ -245,9 +266,6 @@ class ScriptedConfig:
         _Finite(self.wick_fraction, "wick_fraction", 0)
         _Finite(self.volume, "volume", 0)
 
-        if self.count > 1_000_000:
-            raise ValueError("count exceeds the one-million-candle limit")
-
         if self.initial_price == 0 or self.wick_fraction >= 1:
             raise ValueError("Price must be positive and wick_fraction less than one")
 
@@ -259,7 +277,7 @@ class ScriptedConfig:
         if indices != sorted(set(indices)) or any(index >= self.count for index in indices):
             raise ValueError("Step indices must be unique, increasing and inside the horizon")
 
-        timestamp = _Times(self.start, self.count, self.timeframe_seconds)[0]
+        timestamp = _Start(self.start, self.count, self.timeframe_seconds)
         object.__setattr__(self, "start", timestamp)
 
     def ToDict(self) -> dict:
@@ -299,11 +317,18 @@ def Scripted(config: ScriptedConfig | None = None) -> pd.DataFrame:
     if not isinstance(settings, ScriptedConfig):
         raise TypeError("Scripted requires a ScriptedConfig")
 
+    from pricegenerator.streaming import GenerateChunks
+
+    return pd.concat(GenerateChunks(settings), ignore_index=True)
+
+
+def _ScriptedRows(settings):
+    """Apply absolute event indices once, retaining drift and volume across chunks."""
+
     events = {step.index: step for step in settings.steps}
     previous_close = settings.initial_price
     drift = settings.drift
     volume = settings.volume
-    rows = []
 
     try:
         for index in range(settings.count):
@@ -318,17 +343,12 @@ def Scripted(config: ScriptedConfig | None = None) -> pd.DataFrame:
             closing = opening * math.exp(drift)
             high = max(opening, closing) * (1 + settings.wick_fraction)
             low = min(opening, closing) * (1 - settings.wick_fraction)
-            rows.append((opening, high, low, closing, volume))
             previous_close = closing
+
+            yield opening, high, low, closing, volume
 
     except OverflowError as error:
         raise ValueError("Scripted path overflowed; reduce drift, shock size or horizon") from error
-
-    frame = pd.DataFrame(rows, columns=["open", "high", "low", "close", "volume"])
-    frame.insert(0, "datetime", _Times(settings.start, settings.count, settings.timeframe_seconds))
-    _PositivePrices(frame)
-
-    return ValidateOHLCV(frame)
 
 
 def CreateBootstrapManifest(reference: pd.DataFrame, config: BootstrapConfig,
@@ -340,10 +360,16 @@ def CreateBootstrapManifest(reference: pd.DataFrame, config: BootstrapConfig,
     if data is not None and Fingerprint(data) != Fingerprint(generated):
         raise ValueError("Supplied data does not match bootstrap inputs")
 
+    return _BootstrapManifest(reference, config, Fingerprint(generated))
+
+
+def _BootstrapManifest(reference, config, fingerprint):
+    """Describe a verified full-frame or streamed output with the same manifest."""
+
     return {"manifest_version": 1, "model": "bootstrap_v1", "model_version": 1,
             "rng": "numpy.PCG64", "library_version": __version__, "environment": Environment(),
             "config": config.ToDict(), "source_fingerprint": Fingerprint(reference),
-            "output_fingerprint": Fingerprint(generated),
+            "output_fingerprint": fingerprint,
             "source_semantics": _BOOTSTRAP_SOURCE_SEMANTICS}
 
 
@@ -371,11 +397,17 @@ def CreateScriptedManifest(config: ScriptedConfig, data: pd.DataFrame | None = N
     if data is not None and Fingerprint(data) != Fingerprint(generated):
         raise ValueError("Supplied data does not match scripted inputs")
 
+    return _ScriptedManifest(config, Fingerprint(generated))
+
+
+def _ScriptedManifest(config, fingerprint):
+    """Describe a verified full-frame or streamed output with the same manifest."""
+
     return {"manifest_version": 1, "model": "scripted_v1", "model_version": 1, "rng": "none",
-            "library_version": __version__, "environment": Environment(), "config": config.ToDict(), "output_fingerprint": Fingerprint(generated)}
+            "library_version": __version__, "environment": Environment(), "config": config.ToDict(), "output_fingerprint": fingerprint}
 
 
-def _CheckManifest(manifest: Mapping, model: str, rng: str) -> dict:
+def _CheckManifest(manifest: Mapping, model: str, rng: str, *, strict_environment: bool = True) -> dict:
     """Reject incompatible scenario identities before executing a model."""
 
     expected = {"manifest_version": 1, "model": model, "model_version": 1, "rng": rng, "library_version": __version__,
@@ -394,6 +426,16 @@ def _CheckManifest(manifest: Mapping, model: str, rng: str) -> dict:
 
     except (TypeError, ValueError, OverflowError) as error:
         raise ValueError("Scenario manifest requires finite standard-JSON values") from error
+
+    environment = payload["environment"]
+
+    if not isinstance(environment, dict) or set(environment) != set(expected["environment"]) or not all(
+        isinstance(value, str) for value in environment.values()
+    ):
+        raise ValueError("The manifest requires a complete string-valued environment")
+
+    if not strict_environment:
+        del expected["environment"]
 
     if any(type(payload[key]) is not int for key in ("manifest_version", "model_version")) or any(payload.get(key) != value for key, value in expected.items()):
         raise ValueError("Unsupported or mismatched scenario manifest identity")

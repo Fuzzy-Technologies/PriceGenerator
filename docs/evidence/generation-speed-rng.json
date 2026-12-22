@@ -1,0 +1,234 @@
+{
+  "rows": 1000000,
+  "repetitions": 5,
+  "measurement": {
+    "generation": "Generate, including construction and validation of the complete canonical DataFrame",
+    "csv": "WriteCSV, including validation, integer volume formatting and buffered local file write through close",
+    "peak_rss": "Maximum process lifetime resident memory across repeats at the end of each stage, including imports and warmup",
+    "outside_timers": "Imports, configuration, 16-candle warmup, row-count checks and CSV checksums"
+  },
+  "environment": {
+    "python_version": "3.14.11",
+    "python_implementation": "CPython",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "processor": "",
+    "cpu_count": 9,
+    "dependencies": {
+      "pandas": "2.3.3",
+      "numpy": "2.3.5",
+      "python-dateutil": "2.9.0.post0"
+    },
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor"
+  },
+  "source": {
+    "base_commit": "b094c4432e0ec0f833723bf3ac0fe71128392055",
+    "measured_source_sha256": "118f679ce1cfc2ec20a58528ff23241b0530312d3579a91ef80dcd0ccd18aa5c",
+    "recipe_sha256": "c6308b34444b53fec4e7933e9809759e8a84c1ebd499829da91add2c995c2c82"
+  },
+  "results": {
+    "release": {
+      "configuration": {
+        "drift": 0.0,
+        "horizon": 1000000,
+        "initial_price": 100.0,
+        "model": "regime_v3",
+        "price_ceiling": 1000000000000.0,
+        "price_floor": 1e-06,
+        "regime_persistence": 0.95,
+        "regime_scale": 3.0,
+        "seed": 42,
+        "shock_probability": 0.01,
+        "shock_scale": 5.0,
+        "start": "2000-01-01T00:00:00+00:00",
+        "timeframe_seconds": 60,
+        "volatility": 0.01,
+        "volume_base": 1000.0,
+        "volume_ceiling": 1000000000000.0,
+        "volume_persistence": 0.5,
+        "volume_return_coupling": 1.0,
+        "volume_sigma": 0.25,
+        "wick_outlier_probability": 0.01,
+        "wick_outlier_scale": 5.0,
+        "wick_scale": 0.5
+      },
+      "library_version": "2.2.1",
+      "dataframe_bytes": 48000132,
+      "csv_bytes": 109525699,
+      "csv_sha256": "df1a91b4497ce98237e25f7eca1ef5dc233f79fcc84c0cd4ecd4ca84a6b5477a",
+      "median_generate_seconds": 2.773134558001402,
+      "median_csv_seconds": 4.1138370810003835,
+      "median_candles_per_second": 360602.76884678105,
+      "generation_peak_rss_bytes": 425086976,
+      "post_csv_peak_rss_bytes": 425086976,
+      "observations": [
+        {
+          "generate_seconds": 3.4579670149996673,
+          "csv_seconds": 4.3779546589994425,
+          "generation_peak_rss_bytes": 424898560,
+          "post_csv_peak_rss_bytes": 424898560
+        },
+        {
+          "generate_seconds": 2.773134558001402,
+          "csv_seconds": 3.835741572000188,
+          "generation_peak_rss_bytes": 424984576,
+          "post_csv_peak_rss_bytes": 424984576
+        },
+        {
+          "generate_seconds": 2.72172684600082,
+          "csv_seconds": 4.356652524998935,
+          "generation_peak_rss_bytes": 425086976,
+          "post_csv_peak_rss_bytes": 425086976
+        },
+        {
+          "generate_seconds": 2.6837573329994484,
+          "csv_seconds": 4.1138370810003835,
+          "generation_peak_rss_bytes": 425021440,
+          "post_csv_peak_rss_bytes": 425021440
+        },
+        {
+          "generate_seconds": 3.353833315999509,
+          "csv_seconds": 4.039777580999726,
+          "generation_peak_rss_bytes": 424988672,
+          "post_csv_peak_rss_bytes": 424988672
+        }
+      ]
+    },
+    "python": {
+      "configuration": {
+        "drift": 0.0,
+        "horizon": 1000000,
+        "initial_price": 100.0,
+        "model": "regime_v3",
+        "price_ceiling": 1000000000000.0,
+        "price_floor": 1e-06,
+        "regime_persistence": 0.95,
+        "regime_scale": 3.0,
+        "rng_engine": "python",
+        "seed": 42,
+        "shock_probability": 0.01,
+        "shock_scale": 5.0,
+        "start": "2000-01-01T00:00:00+00:00",
+        "timeframe_seconds": 60,
+        "volatility": 0.01,
+        "volume_base": 1000.0,
+        "volume_ceiling": 1000000000000.0,
+        "volume_persistence": 0.5,
+        "volume_return_coupling": 1.0,
+        "volume_sigma": 0.25,
+        "wick_outlier_probability": 0.01,
+        "wick_outlier_scale": 5.0,
+        "wick_scale": 0.5
+      },
+      "library_version": "2.2.1",
+      "dataframe_bytes": 48000132,
+      "csv_bytes": 109525699,
+      "csv_sha256": "df1a91b4497ce98237e25f7eca1ef5dc233f79fcc84c0cd4ecd4ca84a6b5477a",
+      "median_generate_seconds": 3.208100089999789,
+      "median_csv_seconds": 3.8868444800009456,
+      "median_candles_per_second": 311710.9728331655,
+      "generation_peak_rss_bytes": 425181184,
+      "post_csv_peak_rss_bytes": 425181184,
+      "observations": [
+        {
+          "generate_seconds": 4.328000343000895,
+          "csv_seconds": 5.484261702000367,
+          "generation_peak_rss_bytes": 424939520,
+          "post_csv_peak_rss_bytes": 424939520
+        },
+        {
+          "generate_seconds": 2.921426048000285,
+          "csv_seconds": 3.7193578139995225,
+          "generation_peak_rss_bytes": 425070592,
+          "post_csv_peak_rss_bytes": 425070592
+        },
+        {
+          "generate_seconds": 3.208100089999789,
+          "csv_seconds": 3.8466340159993706,
+          "generation_peak_rss_bytes": 424964096,
+          "post_csv_peak_rss_bytes": 424964096
+        },
+        {
+          "generate_seconds": 3.1201423989987234,
+          "csv_seconds": 3.8868444800009456,
+          "generation_peak_rss_bytes": 425181184,
+          "post_csv_peak_rss_bytes": 425181184
+        },
+        {
+          "generate_seconds": 3.2727045769988763,
+          "csv_seconds": 4.307991358000436,
+          "generation_peak_rss_bytes": 424882176,
+          "post_csv_peak_rss_bytes": 424882176
+        }
+      ]
+    },
+    "pcg64": {
+      "configuration": {
+        "drift": 0.0,
+        "horizon": 1000000,
+        "initial_price": 100.0,
+        "model": "regime_v3",
+        "price_ceiling": 1000000000000.0,
+        "price_floor": 1e-06,
+        "regime_persistence": 0.95,
+        "regime_scale": 3.0,
+        "rng_engine": "pcg64",
+        "seed": 42,
+        "shock_probability": 0.01,
+        "shock_scale": 5.0,
+        "start": "2000-01-01T00:00:00+00:00",
+        "timeframe_seconds": 60,
+        "volatility": 0.01,
+        "volume_base": 1000.0,
+        "volume_ceiling": 1000000000000.0,
+        "volume_persistence": 0.5,
+        "volume_return_coupling": 1.0,
+        "volume_sigma": 0.25,
+        "wick_outlier_probability": 0.01,
+        "wick_outlier_scale": 5.0,
+        "wick_scale": 0.5
+      },
+      "library_version": "2.2.1",
+      "dataframe_bytes": 48000132,
+      "csv_bytes": 112028930,
+      "csv_sha256": "a61af45f49057ced125efee482c9240fb756a11a163c06b5d1131f6ffa77ecd4",
+      "median_generate_seconds": 0.666266459000326,
+      "median_csv_seconds": 3.8638892520011723,
+      "median_candles_per_second": 1500901.008134811,
+      "generation_peak_rss_bytes": 242118656,
+      "post_csv_peak_rss_bytes": 242118656,
+      "observations": [
+        {
+          "generate_seconds": 0.9222255630011205,
+          "csv_seconds": 4.701054257000578,
+          "generation_peak_rss_bytes": 241750016,
+          "post_csv_peak_rss_bytes": 241750016
+        },
+        {
+          "generate_seconds": 0.666266459000326,
+          "csv_seconds": 3.8638892520011723,
+          "generation_peak_rss_bytes": 242069504,
+          "post_csv_peak_rss_bytes": 242069504
+        },
+        {
+          "generate_seconds": 0.7341175440014922,
+          "csv_seconds": 3.7234039830000256,
+          "generation_peak_rss_bytes": 241639424,
+          "post_csv_peak_rss_bytes": 241639424
+        },
+        {
+          "generate_seconds": 0.6620046419993741,
+          "csv_seconds": 3.831976019000649,
+          "generation_peak_rss_bytes": 242049024,
+          "post_csv_peak_rss_bytes": 242049024
+        },
+        {
+          "generate_seconds": 0.6164608250001038,
+          "csv_seconds": 4.268235147001178,
+          "generation_peak_rss_bytes": 242118656,
+          "post_csv_peak_rss_bytes": 242118656
+        }
+      ]
+    }
+  }
+}
