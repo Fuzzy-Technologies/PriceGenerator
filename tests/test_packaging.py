@@ -205,11 +205,17 @@ def SmokeInstalledArtifact(mode):
         html = (output_directory / "cli.html").read_text(encoding="utf-8")
         assert "PriceGeneratorView.Mount" in html, "CLI HTML runtime missing"
         assert ('id="chart-stress"' in html) == (mode == "fuzzy"), "Installed chart ignored the optional backend"
+        assert ('id="chart-pressure"' in html) == (mode == "fuzzy"), "Installed directional chart ignored the optional backend"
 
         if mode == "fuzzy":
-            from pricegenerator.fuzzy_diagnostics import MarketStress
+            from pricegenerator.fuzzy_diagnostics import DirectionalPressure, MarketStress
 
-            stress = MarketStress(Generate(GenerationConfig(seed=0, horizon=61)))
+            sample = Generate(GenerationConfig(seed=0, horizon=61))
+            pressure = DirectionalPressure(sample)
+            assert pressure.score.iloc[:10].isna().all() and pressure.score.iloc[10:].between(-1, 1).all(), (
+                "The installed Bulls/Bears series lost its warm-up or signed range"
+            )
+            stress = MarketStress(sample)
             assert stress.score.iloc[:59].isna().all() and stress.score.iloc[59:].notna().all(), (
                 "The installed Stress series lost its causal warm-up"
             )

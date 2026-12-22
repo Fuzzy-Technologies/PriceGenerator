@@ -1,4 +1,4 @@
-"""Evaluate experimental relative-market diagnostics with optional scalar inference."""
+"""Evaluate experimental market diagnostics with optional Mamdani inference."""
 
 from dataclasses import asdict, dataclass
 from functools import lru_cache
@@ -25,6 +25,17 @@ _RULES = (
     ("activity-elevated", "ordinary", "elevated", "watch"),
     ("volatility-elevated", "elevated", "ordinary", "watch"),
     ("both-elevated", "elevated", "elevated", "stress"),
+)
+_PRESSURE_TERMS = ("bearish", "neutral", "bullish")
+_PRESSURE_CENTERS = {"bears": -0.75, "weak-bears": -0.35, "neutral": 0.0, "weak-bulls": 0.35, "bulls": 0.75}
+_PRESSURE_RULES = tuple(
+    (f"{path}-path-{body}-body", path, body, consequent)
+    for path, row in zip(_PRESSURE_TERMS, (
+        ("bears", "weak-bears", "neutral"),
+        ("weak-bears", "neutral", "weak-bulls"),
+        ("neutral", "weak-bulls", "bulls"),
+    ), strict=True)
+    for body, consequent in zip(_PRESSURE_TERMS, row, strict=True)
 )
 
 
@@ -106,9 +117,8 @@ def _BackendVersion() -> str:
     return installed
 
 
-@lru_cache(maxsize=1)
-def _StressModel():
-    """Build the fixed FuzzyRoutines profile once for scalar inference."""
+def _MamdaniProfile(input_names, input_terms, rules, output_name, centers, bounds):
+    """Build a scalar max-min oracle with symmetric triangular output terms."""
 
     from fuzzyroutines import (
         ContinuousUniverse,
@@ -118,33 +128,56 @@ def _StressModel():
         ScalarFuzzySet,
         SNormPolicy,
         TNormPolicy,
-        Trapezoid,
         Triangle,
     )
     from fuzzyroutines.inference import AllOf, FuzzyVariable, InferencePolicy, MamdaniModel, MamdaniRule, TermCondition
 
-    ratio_domain = ContinuousUniverse(0, _RATIO_MAXIMUM, True, True)
-    output_domain = ContinuousUniverse(0, 1, True, True)
-    input_terms = (
-        LinguisticTerm("ordinary", ScalarFuzzySet(ratio_domain, Trapezoid(-1, 0, _ORDINARY_LIMIT, _RATIO_MAXIMUM))),
-        LinguisticTerm("elevated", ScalarFuzzySet(ratio_domain, Trapezoid(_ORDINARY_LIMIT, _RATIO_MAXIMUM, 3, 4))),
-    )
+    output_domain = ContinuousUniverse(*bounds, True, True)
     output_terms = tuple(
         LinguisticTerm(name, ScalarFuzzySet(output_domain, Triangle(
             center - _TRIANGLE_HALF_WIDTH, center, center + _TRIANGLE_HALF_WIDTH,
         )))
-        for name, center in _STRESS_CENTERS.items()
+        for name, center in centers.items()
     )
-    inputs = (FuzzyVariable("volatility", input_terms), FuzzyVariable("activity", input_terms))
-    rules = tuple(
-        MamdaniRule(name, AllOf((TermCondition("volatility", vol), TermCondition("activity", act))), consequent)
-        for name, vol, act, consequent in _RULES
+    inputs = tuple(FuzzyVariable(name, input_terms) for name in input_names)
+    first, second = input_names
+    clauses = tuple(
+        MamdaniRule(name, AllOf((TermCondition(first, a), TermCondition(second, b))), consequent)
+        for name, a, b, consequent in rules
     )
     minimum, maximum = TNormPolicy("logic"), SNormPolicy("logic")
     policy = InferencePolicy(minimum, maximum, NegationPolicy("standard"))
-    model = MamdaniModel(inputs, FuzzyVariable("stress_index", output_terms), rules, policy, minimum, maximum)
+    model = MamdaniModel(inputs, FuzzyVariable(output_name, output_terms), clauses, policy, minimum, maximum)
 
-    return model, IntegrationDomain(0, 1)
+    return model, IntegrationDomain(*bounds)
+
+
+@lru_cache(maxsize=1)
+def _StressModel():
+    """Build the fixed FuzzyRoutines stress profile once for scalar inference."""
+
+    from fuzzyroutines import ContinuousUniverse, LinguisticTerm, ScalarFuzzySet, Trapezoid
+
+    ratio_domain = ContinuousUniverse(0, _RATIO_MAXIMUM, True, True)
+    terms = (
+        LinguisticTerm("ordinary", ScalarFuzzySet(ratio_domain, Trapezoid(-1, 0, _ORDINARY_LIMIT, _RATIO_MAXIMUM))),
+        LinguisticTerm("elevated", ScalarFuzzySet(ratio_domain, Trapezoid(_ORDINARY_LIMIT, _RATIO_MAXIMUM, 3, 4))),
+    )
+
+    return _MamdaniProfile(("volatility", "activity"), terms, _RULES, "stress_index", _STRESS_CENTERS, (0, 1))
+
+
+@lru_cache(maxsize=1)
+def _PressureModel():
+    """Build the approved directional profile with the real optional backend."""
+
+    from fuzzyroutines import ContinuousUniverse, LinguisticTerm, ScalarFuzzySet, Triangle
+
+    domain = ContinuousUniverse(-1, 1, True, True)
+    terms = tuple(LinguisticTerm(name, ScalarFuzzySet(domain, Triangle(center - 1, center, center + 1)))
+                  for name, center in zip(_PRESSURE_TERMS, (-1, 0, 1), strict=True))
+
+    return _MamdaniProfile(("path_efficiency", "body_balance"), terms, _PRESSURE_RULES, "pressure", _PRESSURE_CENTERS, (-1, 1))
 
 
 def DiagnoseRegime(volatility_ratio: float, activity_ratio: float) -> RegimeDiagnostic:
@@ -195,20 +228,30 @@ def _BatchCentroid(volatility_ratio, activity_ratio):
         elevated = np.clip((ratio - _ORDINARY_LIMIT) / (_RATIO_MAXIMUM - _ORDINARY_LIMIT), 0, 1)
         memberships.append({"ordinary": 1 - elevated, "elevated": elevated})
 
-    volatility, activity = memberships
-    heights = {name: np.zeros_like(volatility_ratio) for name in _STRESS_CENTERS}
+    return _ProfileCentroid(*memberships, _RULES, _STRESS_CENTERS)
 
-    for _, volatility_term, activity_term, consequent in _RULES:
-        strength = np.minimum(volatility[volatility_term], activity[activity_term])
+
+def _ProfileCentroid(first, second, rules, centers):
+    """Integrate the max-min envelope of equal-width triangles with only pairwise overlap."""
+
+    import numpy as np
+
+    sample = next(iter(first.values()))
+    heights = {name: np.zeros_like(sample) for name in centers}
+
+    for _, first_term, second_term, consequent in rules:
+        strength = np.minimum(first[first_term], second[second_term])
         np.maximum(heights[consequent], strength, out=heights[consequent])
 
     # Each clipped triangle is symmetric about its peak. Adjacent triangles
     # intersect in a narrower triangle, clipped by the smaller firing strength.
-    centers = np.array(tuple(_STRESS_CENTERS.values()))[:, None]
+    centers = np.array(tuple(centers.values()))[:, None]
     clips = np.stack(tuple(heights.values()))
     areas = (2 * _TRIANGLE_HALF_WIDTH) * clips * (1 - clips / 2)
-    overlap = np.minimum(np.minimum(clips[:-1], clips[1:]), 0.5)
-    overlap_areas = _TRIANGLE_HALF_WIDTH * overlap * (1 - overlap)
+    overlap_width = 2 * _TRIANGLE_HALF_WIDTH - np.diff(centers, axis=0)
+    overlap_peak = overlap_width / (2 * _TRIANGLE_HALF_WIDTH)
+    overlap = np.minimum(np.minimum(clips[:-1], clips[1:]), overlap_peak)
+    overlap_areas = overlap_width * overlap * (1 - overlap / (2 * overlap_peak))
     overlap_centers = (centers[:-1] + centers[1:]) / 2
     mass = areas.sum(axis=0) - overlap_areas.sum(axis=0)
     moment = (areas * centers).sum(axis=0) - (overlap_areas * overlap_centers).sum(axis=0)
@@ -303,4 +346,108 @@ def MarketStress(
     return pd.DataFrame(
         {"score": score, "volatility_ratio": volatility, "activity_ratio": activity},
         index=pd.DatetimeIndex(canonical.datetime),
+    )
+
+
+def _PressureCentroid(path_efficiency, body_balance):
+    """Evaluate the shared directional rules and preserve exactly neutral symmetry."""
+
+    import numpy as np
+
+    memberships = [dict(zip(_PRESSURE_TERMS, (
+        np.maximum(-coordinate, 0), 1 - np.abs(coordinate), np.maximum(coordinate, 0),
+    ), strict=True)) for coordinate in (path_efficiency, body_balance)]
+    centroid = _ProfileCentroid(*memberships, _PRESSURE_RULES, _PRESSURE_CENTERS)
+
+    return np.where(path_efficiency == -body_balance, 0.0, centroid)
+
+
+def _WindowBalance(changes, window):
+    """Normalize signed moves by their absolute mass in each complete window."""
+
+    import numpy as np
+
+    changes[np.isinf(changes)] = np.nan
+    windows = np.lib.stride_tricks.sliding_window_view(changes, window)
+    magnitudes = np.lib.stride_tricks.sliding_window_view(np.abs(changes), window)
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        signed = windows.sum(axis=1)
+        absolute = magnitudes.sum(axis=1)
+
+    # A finite set of moves may have an overflowing sum and a finite ratio.
+    # Positive scaling cancels from the ratio and leaves later windows independent.
+    large = np.flatnonzero(np.isposinf(absolute))
+    batch_size = max(1, 65536 // window)
+
+    for start in range(0, len(large), batch_size):
+        indices = large[start:start + batch_size]
+        scale = magnitudes[indices].max(axis=1)
+
+        with np.errstate(under="ignore"):
+            stable = windows[indices] / scale[:, None]
+
+        signed[indices] = stable.sum(axis=1)
+        absolute[indices] = np.abs(stable).sum(axis=1)
+
+    balance = np.zeros_like(signed)
+
+    with np.errstate(under="ignore"):
+        np.divide(signed, absolute, out=balance, where=absolute != 0)
+
+    return np.clip(balance, -1, 1)
+
+
+def _PressureValues(open_prices, closes, observation_window: int = DEFAULT_OBSERVATION_WINDOW):
+    """Return aligned score and inputs for already validated, ordered candles."""
+
+    import numpy as np
+
+    if type(observation_window) is not int or observation_window < 1:
+        raise ValueError("observation_window must be a positive integer")
+
+    _BackendVersion()
+    _PressureModel()
+    scores, path, body = np.full((3, len(closes)), np.nan)
+
+    if observation_window >= len(closes):
+        return scores, path, body
+
+    closes = np.asarray(closes, dtype=np.float64)
+    opens = np.asarray(open_prices, dtype=np.float64)
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        close_moves = np.diff(closes)
+        body_moves = closes[1:] - opens[1:]
+
+    path[observation_window:] = _WindowBalance(close_moves, observation_window)
+    body[observation_window:] = _WindowBalance(body_moves, observation_window)
+    ready = np.isfinite(path) & np.isfinite(body)
+    scores[ready] = _PressureCentroid(path[ready], body[ready])
+
+    return scores, path, body
+
+
+def DirectionalPressure(
+    data: "pd.DataFrame", *, observation_window: int = DEFAULT_OBSERVATION_WINDOW,
+) -> "pd.DataFrame":
+    """Return the signed Bulls/Bears score and its inputs on the UTC candle index.
+
+    The trailing window uses close-to-close moves and candle bodies. Each is
+    normalized by the absolute sum of those same moves. Zero absolute mass is
+    neutral. Windows count observed candles, including change across timestamp
+    gaps. Warm-up and nonfinite moves leave gaps, and a missing input leaves
+    the score unavailable. The optional fuzzy extra is required.
+    """
+
+    import pandas as pd
+
+    from pricegenerator.market_data import ValidateOHLCV
+
+    canonical = ValidateOHLCV(data)
+    score, path, body = _PressureValues(canonical.open.to_numpy(), canonical.close.to_numpy(), observation_window)
+
+    return pd.DataFrame(
+        {"score": score, "path_efficiency": path, "body_balance": body},
+        index=pd.DatetimeIndex(canonical.datetime).as_unit("ns"),
     )

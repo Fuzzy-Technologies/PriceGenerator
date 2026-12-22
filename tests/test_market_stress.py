@@ -12,7 +12,7 @@ import pytest
 
 from pricegenerator import Chart, CreateManifest, Fingerprint, Generate, GenerationConfig, ReadCSV, Replay, WriteCSV
 from pricegenerator import fuzzy_diagnostics
-from pricegenerator.fuzzy_diagnostics import DiagnoseRegime, MarketStress
+from pricegenerator.fuzzy_diagnostics import DiagnoseRegime, DirectionalPressure, MarketStress
 
 
 @pytest.fixture
@@ -32,11 +32,11 @@ def Candles(ranges, volumes):
     })
 
 
-def StressJSON(path):
+def StressJSON(path, mode="stress"):
     """Read serialized diagnostics independently of the rendering code."""
 
     html = path.read_text(encoding="utf-8")
-    match = re.search(r'<script id="chart-stress" type="application/json">(.*?)</script>', html)
+    match = re.search(rf'<script id="chart-{mode}" type="application/json">(.*?)</script>', html)
     assert match is not None, "The HTML omitted the default Stress pane data"
 
     return json.loads(match.group(1))
@@ -50,7 +50,7 @@ def test_RollingWindowsMatchScalarOracleAndKeepUnclippedRatios():
     volumes = np.array([1, 2, 3, 4, 10, 3, 8, 2, 4, 8, 1, 9, 2, 3, 2, 13, 10, 1, 3, 6])
     frame = Candles(ranges, volumes)
     stress = MarketStress(frame, observation_window=2, reference_window=3)
-    pd.testing.assert_index_equal(stress.index, pd.DatetimeIndex(frame.datetime))
+    pd.testing.assert_index_equal(stress.index, pd.DatetimeIndex(frame.datetime).as_unit("ns"))
     assert stress.iloc[:4].isna().all().all(), "Both windows need four preceding closes"
 
     for index in range(4, len(stress)):
@@ -74,11 +74,13 @@ def test_BatchCentroidConformsAcrossOverlappingMemberships():
 
 
 @pytest.mark.usefixtures("FuzzyBackend")
-def test_StressIsCausalAndIndependentOfTimeSpacing():
+@pytest.mark.parametrize("unit", ["us", "ns"])
+def test_StressIsCausalAndIndependentOfTimeSpacing(unit):
     """Replace future bars and preserve observed rows bit for bit."""
 
     rng = np.random.default_rng(53)
     frame = Candles(rng.integers(0, 30, 100), rng.integers(0, 250, 100))
+    frame["datetime"] = frame.datetime.dt.as_unit(unit)
     stress = MarketStress(frame)
     assert stress.iloc[:59].isna().all().all() and stress.iloc[59:].notna().all().all()
     pd.testing.assert_frame_equal(MarketStress(frame.iloc[:80]), stress.iloc[:80], check_exact=True)
@@ -87,7 +89,7 @@ def test_StressIsCausalAndIndependentOfTimeSpacing():
     frame.loc[40:, "datetime"] += pd.Timedelta(days=5)
     with_gap = MarketStress(frame.iloc[:80])
     pd.testing.assert_frame_equal(with_gap.reset_index(drop=True), stress.iloc[:80].reset_index(drop=True), check_exact=True)
-    pd.testing.assert_index_equal(with_gap.index, pd.DatetimeIndex(frame.datetime.iloc[:80]))
+    pd.testing.assert_index_equal(with_gap.index, pd.DatetimeIndex(frame.datetime.iloc[:80]).as_unit("ns"))
 
 
 @pytest.mark.usefixtures("FuzzyBackend")
@@ -146,6 +148,13 @@ def test_StandardChartKeepsGeneratedAndImportedDiagnosticsIdentical(tmp_path, th
     assert payload == StressJSON(from_csv), "Imported and generated bars must use the same Stress computation"
     assert payload[:59] == [[None] * 3] * 59, "Warm-up must serialize as JSON null"
     np.testing.assert_array_equal(np.array(payload[59:]), MarketStress(generated).iloc[59:].to_numpy())
+    direction = StressJSON(direct, "pressure")
+    assert direction == StressJSON(from_csv, "pressure"), "Directional inputs changed after importing OHLCV"
+    assert direction[:10] == [[None] * 3] * 10, "Directional warm-up requires a previous close"
+    np.testing.assert_array_equal(np.array(direction[10:]), DirectionalPressure(generated).iloc[10:].to_numpy())
+    page = direct.read_text(encoding="utf-8")
+    assert 'data-action="stress" aria-pressed="true" aria-controls="chart"' in page
+    assert 'data-action="pressure" aria-pressed="false" aria-controls="chart"' in page
     assert Fingerprint(generated) == Fingerprint(Replay(manifest)) == manifest["fingerprint"]
     assert CreateManifest(config, generated) == manifest
 
@@ -161,6 +170,7 @@ def test_StandardCLIEnablesStressWithoutAnalysisFlag(tmp_path):
                              "--no-view"], check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert StressJSON(output)[-1] == [0.25, 1, 1]
+    assert StressJSON(output, "pressure")[-1] == pytest.approx([0, 0, 0], abs=1e-12)
 
 
 def test_CoreOnlyChartOffersADiscoverableOfflineInstallHint(tmp_path, monkeypatch):
@@ -177,3 +187,4 @@ def test_CoreOnlyChartOffersADiscoverableOfflineInstallHint(tmp_path, monkeypatc
     assert '<summary>Fuzzy Market Stress unavailable</summary>' in html
     assert "python -m pip install 'pricegenerator[fuzzy]'" in html
     assert 'id="chart-stress"' not in html, "Core-only charts must render without a Stress pane"
+    assert 'id="chart-pressure"' not in html and '>Bulls/Bears</button>' not in html, "Unavailable controls must stay hidden"

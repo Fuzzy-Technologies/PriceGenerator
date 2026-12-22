@@ -145,6 +145,26 @@ zero measurement with a positive reference remains available. `Chart` and
 `DisplayChart` use the same default in HTML. In Python, `MarketStress` from
 `pricegenerator.fuzzy_diagnostics` returns the UTC-indexed score and ratios.
 
+### Bulls/Bears
+
+Select **Bulls/Bears** with the mouse or use Tab and Enter. The pane switches
+to one line on a scale from −1 to +1. Above zero, bulls dominate. Below zero,
+bears dominate. Zero is equilibrium. A gap means insufficient history.
+Select **Stress** to return to the original score. Both views keep the zoom
+range and the time of the last candle you inspected.
+
+The tooltip shows the balance of close-to-close moves and the balance of
+candle bodies. Each input divides the sum of signed moves by the sum of
+their magnitudes over the last 10 closed candles. A flat path contributes
+zero. The first 10 candles lack the preceding close. A session gap contributes
+to close-to-close moves, while bodies measure changes within candles.
+A steady climb and a steady decline can have identical Stress of 0.75 and
+opposite directional scores of +0.75 and −0.75. Conflicting inputs can cancel
+out. These values describe past candles.
+
+In Python, `DirectionalPressure` from `pricegenerator.fuzzy_diagnostics`
+returns `score`, `path_efficiency` and `body_balance` on a UTC index.
+
 ## Use research APIs with explicit assumptions
 
 - [Calibration, bootstrap and scripted stress](https://fuzzy-technologies.com/PriceGenerator/en/reference/#research)
