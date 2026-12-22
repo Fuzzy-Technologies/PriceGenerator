@@ -36,6 +36,7 @@
   <a href="{{ ui.prefix | append: 'experiments/' | relative_url }}"{% if page.route == 'experiments' %} aria-current="page"{% endif %}>{{ ui.experiments }}</a>
   <a href="{% include api_url.html locale=lang %}"{% if page.api_topic %} aria-current="location"{% endif %}>{{ api.title }}</a>
   <a href="{{ ui.prefix | append: 'release-2-2/' | relative_url }}"{% if page.route == 'release-2-2' %} aria-current="page"{% endif %}>{{ ui.release }}</a>
+  <a href="{{ ui.prefix | append: 'preview-2-3/' | relative_url }}"{% if page.route == 'preview-2-3' %} aria-current="page"{% endif %}>{{ ui.preview }}</a>
 </nav>
 <nav class="site-nav language-nav" aria-label="{{ ui.languages }}">
 {% for item in site.data.product %}{% assign l = item[0] %}{% assign other = item[1] %}

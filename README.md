@@ -23,6 +23,8 @@ On hourly Bitstamp BTC/USD, all 16 fitted runs met the stated tolerances for ret
 
 **Generation speed.** On an AMD EPYC 9V74 running Linux, one Python process generated one million minute candles in **3.72 s**, or **8.59 s including a local CSV write**. These are medians of five runs of PyPI 2.2.1. [Benchmark and reproduction steps](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#performance) · [See and download all 32 example paths](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#paths)
 
+**[PriceGenerator 2.3 in pictures](https://fuzzy-technologies.com/PriceGenerator/en/preview-2-3/)** · Browse the terminal, million-candle export and both fuzzy chart modes.
+
 ## Install
 
 PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.

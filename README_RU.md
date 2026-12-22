@@ -15,6 +15,8 @@ PriceGenerator генерирует котировки для тестирова
 
 **Скорость генерации.** На сервере с AMD EPYC 9V74 под Linux один процесс Python сгенерировал миллион минутных свечей за **3,72 с**. Вместе с записью в локальный CSV весь процесс занял **8,59 с**. Это медианы пяти запусков версии 2.2.1 с PyPI. [Как измеряли скорость](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#performance) · [Посмотреть и скачать все 32 траектории из примера](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#paths)
 
+**[PriceGenerator 2.3 в картинках](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/)** · Посмотрите терминал, выгрузку миллиона свечей и оба режима нечёткого индикатора.
+
 ## Установка
 
 Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.

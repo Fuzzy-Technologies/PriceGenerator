@@ -9,6 +9,7 @@ en:
   start: Quick start
   model: Price and volume
   experiments: Experiments
+  preview: Preview 2.3
   release: Release 2.2.1
   languages: Language
   reference: Reference
@@ -41,6 +42,7 @@ ru:
   start: Быстрый старт
   model: Как строятся свечи
   experiments: Эксперименты
+  preview: Обзор 2.3 · dev
   release: Что нового в 2.2.1
   languages: Язык
   reference: Справочник

@@ -14,6 +14,8 @@ redirect_from:
 
 Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
 
+[PriceGenerator 2.3 в картинках](preview-2-3.md)
+
 ## Установка PriceGenerator 2.2.1
 
 Для [версии 2.2.1 на PyPI](https://pypi.org/project/pricegenerator/2.2.1/) подойдёт CPython 3.10–3.15. Создайте виртуальное окружение с помощью установленного у вас Python.

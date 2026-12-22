@@ -81,6 +81,8 @@ print(pressure[["score", "path_efficiency", "body_balance"]].tail())
 The [directional rule table and examples](directional-pressure-design.md)
 show how the two inputs combine. Both series are embedded in the HTML for offline use.
 
+[Compare both readings on the same candle](site/content/en/preview-2-3.md) · [Пример на русском](site/content/ru/preview-2-3.md)
+
 ### Timing example
 
 On CPython 3.14.11 with NumPy 2.3.5, median times over five warmed calls on
