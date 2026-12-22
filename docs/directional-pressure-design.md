@@ -1,6 +1,6 @@
 # Directional Bulls/Bears pressure
 
-**Proposed for product review.** [Task #213](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/213) · [Русский](#направленное-давление-быков-и-медведей)
+**Selected for PriceGenerator 2.3.** [Task #213](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/213) · [Русский](#направленное-давление-быков-и-медведей)
 
 ## Representation
 
@@ -8,7 +8,7 @@ Use one signed balance on `[-1, 1]`. Negative values show bearish pressure,
 zero is neutral, and positive values show bullish pressure. A zero line and
 text labels make direction readable in either theme. An alternative is two
 independent strengths on `[0, 1]` that can both be high when evidence conflicts.
-The signed view is proposed because one trace makes balance easier to read
+The signed view was selected because one trace makes balance easier to read
 and the tooltip can show which inputs conflict.
 
 ## Inputs and rules
@@ -54,8 +54,8 @@ Supply an earlier baseline with mean range 1, mean volume 10, and last close
 
 ## Pane and control
 
-Place the keyboard-accessible **Stress | Bulls/Bears** switch at the top of the
-existing pane with one pressed button. Select Stress when the chart opens.
+Place the keyboard-accessible **Stress | Bulls/Bears** switch in the chart
+controls with one pressed button. Select Stress when the chart opens.
 In Bulls/Bears, show **Bearish**, **Neutral** and **Bullish** axis labels at
 `−1`, `0` and `+1`, with a zero guide. Label the active view in the legend.
 The tooltip keeps its candle timestamp and shows the active score and two
@@ -63,15 +63,15 @@ inputs. Unavailable scores remain gaps. Preserve the time range and last
 inspected candle time through the switch. Switching back restores the Stress
 series and 0–1 axis. Embed both series in the offline HTML.
 
-Product review should confirm the signed view, the five output terms and the
-inclusion of inter-session close jumps in path efficiency. The two-strength
-model remains an option if showing opposing pressure is a priority.
+[Product decision](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/213#issuecomment-7941818037)
+on 22 December 2026 selected one signed line with zero at equilibrium. The
+two-strength model is retained here as a design alternative.
 
 ## Направленное давление быков и медведей
 
-**Предложение для продуктового ревью.** [Задача #213](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/213) · [English](#directional-bullsbears-pressure)
+**Принято для PriceGenerator 2.3.** [Задача #213](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/213) · [English](#directional-bullsbears-pressure)
 
-Предлагается одна линия баланса на шкале от −1 до +1. Отрицательные значения
+Используется одна линия баланса на шкале от −1 до +1. Отрицательные значения
 показывают медвежье давление, ноль означает нейтральный баланс, положительные
 значения показывают бычье давление. Две линии на шкале 0–1 могли бы показать
 одновременно высокое давление в обе стороны. По одной линии проще читать
@@ -86,7 +86,7 @@ model remains an option if showing opposing pressure is a priority.
 учитывает движения внутри свечей.
 
 Степени принадлежности для входа `x` равны `max(−x, 0)` для медвежьего,
-`1 − abs(x)` для нейтрального и `max(x, 0)` для бычьего терма. Предлагается
+`1 − abs(x)` для нейтрального и `max(x, 0)` для бычьего терма. Используется
 вывод Мамдани max–min и центроид в FuzzyRoutines. Пики выходных треугольников
 `−0,75`, `−0,35`, `0`, `+0,35`, `+0,75`, полуширина `0,25`. Согласованные
 входы дают сильный результат, один нейтральный вход — слабый, противоположные
@@ -98,12 +98,12 @@ model remains an option if showing opposing pressure is a priority.
 возврат к 100 и плоский ряд дают 0. В таблице приведены закрытия и значения
 обоих признаков.
 
-Переключатель **Stress | Bulls/Bears** расположен вверху панели и доступен
+Переключатель **Stress | Bulls/Bears** расположен над графиком и доступен
 с клавиатуры. При открытии выбран Stress. При переключении обновляются
 легенда, шкала, нулевая линия и два входа в подсказке. Интервал графика и
 время последней просмотренной свечи сохраняются. При возврате восстанавливаются
 исходная линия Stress и шкала 0–1. Обе серии входят в офлайн-HTML.
 
-На ревью нужно подтвердить выбор знакового баланса, пять выходных термов и
-учёт скачков цены между сессиями. Две отдельные силы остаются вариантом,
-если важно видеть одновременно противоположные давления.
+[Решение от 22 декабря 2026 года](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/213#issuecomment-7941818037)
+закрепляет одну знаковую линию с нулём в точке равновесия. Вариант с двумя
+отдельными линиями оставлен для сравнения.

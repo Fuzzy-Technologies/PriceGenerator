@@ -53,11 +53,41 @@ hover. The ratios remain unclipped in both the result and the tooltip.
 The chart evaluates the same rule envelope in batches by integrating its
 clipped triangles and subtracting their overlapping areas. The scalar
 diagnostic below gives the complete FuzzyRoutines trace for any two inputs.
-In a local CPython 3.14.11 run with NumPy 2.3.5, a warmed `MarketStress` call
-on `Generate(GenerationConfig(seed=42, horizon=100_000))` took 15.7 ms and
-produced 99,941 scores. Building the whole offline HTML from a generated
-10,000-candle frame took 129 ms in the same run. These timings exclude
-generation and browser rendering.
+
+### Bulls/Bears
+
+Select **Bulls/Bears** with the mouse or use Tab and Enter. The pane switches
+to one line on a scale from −1 to +1. Above zero, bulls dominate. Below zero,
+bears dominate. Zero is equilibrium. A gap means insufficient history.
+Select **Stress** to return to the original score. Both views keep the zoom
+range and the time of the last candle you inspected.
+
+The tooltip shows the balance of close-to-close moves and the balance of
+candle bodies. Each input divides the sum of signed moves by the sum of
+their magnitudes over the last 10 closed candles. A flat path contributes
+zero. The first 10 candles lack the preceding close. A session gap contributes
+to close-to-close moves, while bodies measure changes within candles.
+A steady climb and a steady decline can have identical Stress of 0.75 and
+opposite directional scores of +0.75 and −0.75. Conflicting inputs can cancel
+out. These values describe past candles.
+
+```python
+from pricegenerator.fuzzy_diagnostics import DirectionalPressure
+
+pressure = DirectionalPressure(ReadCSV("prices.csv"), observation_window=10)
+print(pressure[["score", "path_efficiency", "body_balance"]].tail())
+```
+
+The [directional rule table and examples](directional-pressure-design.md)
+show how the two inputs combine. Both series are embedded in the HTML for offline use.
+
+### Timing example
+
+On CPython 3.14.11 with NumPy 2.3.5, median times over five warmed calls on
+`Generate(GenerationConfig(seed=42, horizon=100_000))` were 16.33 ms for
+`MarketStress` and 19.80 ms for `DirectionalPressure`. Exporting the first
+10,000 rows via `Chart(data.iloc[:10_000], "case.html", view=False)` with
+both series took 135.04 ms. Generation and browser rendering are excluded.
 
 ## Scalar diagnosis
 
