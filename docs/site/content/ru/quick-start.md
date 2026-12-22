@@ -12,6 +12,8 @@ redirect_from:
 
 В этом примере вы получите четыре часа минутных котировок, откроете свечной график с индикаторами и проверите, что из сохранённых настроек можно получить точно такой же CSV. [Как устроена модель](https://fuzzy-technologies.com/PriceGenerator/ru/scenario-guide/) · [Что нового в 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/)
 
+Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
+
 ## Установка PriceGenerator 2.2.1
 
 Для [версии 2.2.1 на PyPI](https://pypi.org/project/pricegenerator/2.2.1/) подойдёт CPython 3.10–3.15. Создайте виртуальное окружение с помощью установленного у вас Python.

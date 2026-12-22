@@ -29,7 +29,7 @@ def test_ManifestContainsCompleteSerializableIdentity():
 
 
 @pytest.mark.parametrize("field,value", [
-    ("manifest_version", 2), ("model", "legacy_v1"), ("rng", "global-random"),
+    ("manifest_version", 3), ("model", "legacy_v1"), ("rng", "global-random"), ("draw_scheme", "unknown"),
     ("library_version", "0.0"), ("seed", 1), ("fingerprint", "0" * 64),
     ("environment", {}),
 ])

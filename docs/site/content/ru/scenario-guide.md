@@ -62,6 +62,30 @@ python -m pricegenerator monte-carlo --seed 42 --paths 32 --horizon 120 --start 
 
 Единица синтетического объёма — условная единица активности. Для теста, которому важны реальные лоты, контракты или количество BTC, загрузите биржевые данные и сохраните единицы источника. Версия модели `regime_v2` доступна для воспроизведения прежних экспериментов с дробным объёмом. [Реализация модели](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/pricegenerator/models.py) · [Численные проверки](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/tests/test_regime_v2_oracles.py)
 
+## Как выбрать генератор случайных чисел
+
+Укажите `rng_engine="pcg64"` в `GenerationConfig` или `"rng_engine": "pcg64"`
+в JSON, чтобы использовать NumPy PCG64. Генератор `python` используется по
+умолчанию и сохраняет последовательности свечей 2.2.1, в том числе для
+`seed=0`. С тем же начальным значением PCG64 даёт другую последовательность.
+Для каждого генератора результат в одной среде сохраняется при изменении
+размера чанка и числа рабочих процессов.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+prices = Generate(GenerationConfig(seed=0, horizon=120, timeframe_seconds=60, rng_engine="pcg64"))
+```
+
+```sh
+python -m pricegenerator generate --seed 0 --horizon 120 --timeframe-seconds 60 --rng-engine pcg64 --output prices.csv --manifest scenario.json
+python -m pricegenerator monte-carlo --seed 0 --horizon 120 --timeframe-seconds 60 --paths 4 --rng-engine pcg64 --output ensemble.json --manifest ensemble-manifest.json
+```
+
+Параметр командной строки имеет приоритет над полем JSON. Манифесты ряда
+и ансамбля сохраняют генератор и схему выборки. Для манифестов 2.2.1
+воспроизведение использует генератор Python, записанную среду и контрольные суммы.
+
 ## Как проверить результат
 {: id="как-проверить-результат-и-повторить-прогон" }
 

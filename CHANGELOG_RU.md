@@ -4,6 +4,10 @@
 [Документация](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/develop/README_RU.md) ·
 [Порядок выпуска](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/develop/docs/releasing.md)
 
+## 2.3 (в разработке)
+
+- Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
+
 ## 2.2.1
 
 - Открывайте сайт проекта, быстрый старт, описание модели, эксперименты и обзор релиза на русском, английском или китайском. При переходе между руководствами сохраняется выбранный язык.

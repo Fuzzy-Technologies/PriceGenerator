@@ -22,11 +22,7 @@ OPTIONAL_MODULES = ("resvg_py", "PIL", "notebook", "IPython", "fuzzyroutines")
 def ReadProjectMetadata():
     """Read canonical metadata on every supported interpreter."""
 
-    try:
-        import tomllib
-
-    except ModuleNotFoundError:
-        import tomli as tomllib
+    import tomllib
 
     return tomllib.loads((SOURCE_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
@@ -80,10 +76,11 @@ def test_PythonMetadataMatchesMatrix():
     """Require explicit metadata for the Python versions checked by CI."""
 
     project = ReadProjectMetadata()["project"]
-    assert project["requires-python"] == ">=3.10,<3.16", "Runtime window changed without matrix evidence"
+    assert project["requires-python"] == ">=3.13,<3.16", "Runtime window changed without matrix evidence"
 
-    for minor in range(10, 16):
-        assert f"Programming Language :: Python :: 3.{minor}" in project["classifiers"], "Supported classifier missing"
+    prefix = "Programming Language :: Python :: 3."
+    versions = {entry.removeprefix(prefix) for entry in project["classifiers"] if entry.startswith(prefix)}
+    assert versions == {"13", "14", "15"}, "Classifiers must exactly match the supported minor versions"
 
 
 def SmokeInstalledCharts(output_directory, mode):
