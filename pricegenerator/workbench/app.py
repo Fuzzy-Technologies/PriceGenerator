@@ -12,12 +12,14 @@ from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
+from textual.geometry import Size
 from textual.message import Message
 from textual.suggester import SuggestFromList
 from textual.widgets import Input, Label, Rule, Select, Static
 from textual.worker import Worker, WorkerState
 
 from pricegenerator.config import REGIME_MODEL_VERSIONS, GenerationConfig
+from pricegenerator.workbench.png import ProbeImageWidget, RasterizePreview
 from pricegenerator.workbench.session import (
     LONG_RUN, Cancelled, DrawCandles, Export, MakePreview, PrepareExport, RunExport,
 )
@@ -83,8 +85,11 @@ class Workbench(App[None]):
     .field Input, SelectCurrent { color: #e4e4e4; background: #1c1c1c; }
     .field Input:focus, Select:focus SelectCurrent { color: #00f6ff; background: #101044; }
     SelectOverlay { border: solid #00f6ff; background: #1c1c1c; }
-    #preview { height: auto; width: 1fr; border: solid #00f6ff; padding: 0 1; margin-left: 1; }
-    #panes.narrow #preview { margin-left: 0; }
+    #panes > #preview, #png-preview { height: auto; width: 1fr; border: solid #00f6ff; padding: 0 1; margin-left: 1; }
+    #panes.narrow > #preview, #panes.narrow > #png-preview { margin-left: 0; }
+    #png-preview { align-horizontal: center; }
+    #png-preview > #preview { width: auto; max-width: 100%; }
+    #preview-image { width: auto; height: auto; max-width: 100%; max-height: 18; }
     #status { height: 2; color: #e4e4e4; padding: 0 1; }
     #status.notice { color: #ffdf87; }
     #keys { height: 1; background: #101044; }
@@ -92,11 +97,12 @@ class Workbench(App[None]):
     #output-label { color: #00f6ff; }
     """
 
-    def __init__(self, config: GenerationConfig | None = None) -> None:
+    def __init__(self, config: GenerationConfig | None = None, *, preview: str = "text") -> None:
         """Keep the supplied configuration as the baseline for visible edits."""
 
         super().__init__()
         self.initial = config if config is not None else GenerationConfig()
+        self._image_widget, self._png_notice = ProbeImageWidget() if preview == "png" else (None, "")
         self._preview: DataFrame | None = None
         self._preview_draft: tuple[str, ...] = ()
         self._requested_draft: tuple[str, ...] = ()
@@ -150,7 +156,15 @@ class Workbench(App[None]):
                                    allow_blank=False, id="model", compact=True), classes="field",
                         )
 
-                    yield Static("Preparing preview…", id="preview", markup=False)
+                    if self._image_widget is None:
+                        yield Static("Preparing preview…", id="preview", markup=False)
+
+                    else:
+                        with Vertical(id="png-preview"):
+                            yield Static("Preparing preview…", id="preview", markup=False)
+                            image = self._image_widget(id="preview-image")
+                            image.display = False
+                            yield image
 
             with VerticalScroll(id="help"):
                 yield Static(id="help-copy", markup=False)
@@ -281,7 +295,28 @@ class Workbench(App[None]):
         width = columns - 10 if columns < 72 else columns - 50
         height = min(18, max(rows - 12, 5))
         freshness = "Preview" if self._preview_draft == self._Draft() else "Stale preview · F2 to refresh"
-        chart = DrawCandles(self._preview, width, height)
+        preview = self.query_one("#preview", Static)
+
+        if self._image_widget is not None:
+            image = self.query_one("#preview-image", self._image_widget)
+            image.styles.max_height = height
+            image.display = image.image is not None
+
+            if image.display:
+                # The available height can limit the raster before the panel width does.
+                image.styles.max_width = image.get_content_width(Size(max(1, width), height), self.size)
+                count = len(self._preview)
+                total = int(self._preview_draft[1])
+                span = f"First {count} of {total}" if count < total else f"{count} candles"
+                preview.update(Text(f"{freshness} · PNG · {span}", style="bold #00f6ff"))
+
+                return
+
+        chart = DrawCandles(self._preview, width, height - bool(self._png_notice))
+
+        if self._png_notice:
+            chart = f"{self._png_notice}\n{chart}"
+
         painted = Text(f"{freshness}\n{chart}", no_wrap=True, overflow="crop")
         painted.stylize("bold #00f6ff", 0, len(freshness))
 
@@ -289,7 +324,7 @@ class Workbench(App[None]):
             color = "#a2ff85" if body.group().startswith("█") else "#bdaaff"
             painted.stylize(color, body.start() + len(freshness) + 1, body.end() + len(freshness) + 1)
 
-        self.query_one("#preview", Static).update(painted)
+        preview.update(painted)
 
     def on_input_changed(self, event: Input.Changed) -> None:
         """Keep preview provenance and long-run confirmation tied to the draft."""
@@ -350,7 +385,21 @@ class Workbench(App[None]):
         if self._export_worker is None and self._pending_confirmation is None:
             self._ShowStatus("Generating preview…")
 
-        self._preview_worker = self.run_worker(partial(MakePreview, config), thread=True, exit_on_error=False)
+        self._preview_worker = self.run_worker(partial(self._GeneratePreview, config), thread=True, exit_on_error=False)
+
+    def _GeneratePreview(self, config: GenerationConfig):
+        """Generate the same bounded data for either presentation mode."""
+
+        data = MakePreview(config)
+
+        if self._image_widget is None:
+            return data, None
+
+        try:
+            return data, RasterizePreview(data)
+
+        except (ImportError, OSError, RuntimeError, ValueError):
+            return data, None
 
     def action_save(self) -> None:
         """Request a full canonical CSV and replay manifest."""
@@ -434,8 +483,13 @@ class Workbench(App[None]):
                 return
 
             if event.state == WorkerState.SUCCESS:
-                self._preview = worker.result
+                self._preview, png = worker.result
                 self._preview_draft = self._requested_draft
+
+                if self._image_widget is not None:
+                    self.query_one("#preview-image", self._image_widget).image = png
+                    self._png_notice = "PNG rendering failed" if png is None else ""
+
                 self._DrawPreview(*self.size)
 
             if self._export_worker is None and self._pending_confirmation is None:

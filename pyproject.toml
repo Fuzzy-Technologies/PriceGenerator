@@ -50,6 +50,7 @@ export = [
 ]
 fuzzy = ["fuzzyroutines==2.1.0"]
 terminal = ["textual==8.2.8"]
+terminal-png = ["pricegenerator[terminal,export]", "textual-image[textual]==0.14.4"]
 notebook = ["ipython>=8.30,<9", "ipykernel>=6.29,<7"]
 test = ["pytest>=8.3,<9"]
 docs = ["pdoc>=15,<16"]

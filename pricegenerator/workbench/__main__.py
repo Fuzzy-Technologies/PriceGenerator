@@ -23,10 +23,12 @@ def Main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, help="Read initial settings from a JSON GenerationConfig.")
+    parser.add_argument("--preview", choices=("text", "png"), default="text", help="Select the workbench preview format.")
     arguments = parser.parse_args()
 
     if find_spec("textual") is None:
-        parser.error("Install the optional workbench with pip install 'pricegenerator[terminal]'.")
+        extra = "terminal-png" if arguments.preview == "png" else "terminal"
+        parser.error(f"Install the optional workbench with pip install 'pricegenerator[{extra}]'.")
 
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         parser.error("The workbench needs an interactive terminal. Use pricegenerator for batch commands.")
@@ -48,7 +50,7 @@ def Main() -> None:
         from pricegenerator.workbench.app import Workbench
 
         try:
-            loop.run_until_complete(Workbench(config).run_async())
+            loop.run_until_complete(Workbench(config, preview=arguments.preview).run_async())
 
         finally:
             loop.run_until_complete(loop.shutdown_asyncgens())

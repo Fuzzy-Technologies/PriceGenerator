@@ -10,6 +10,7 @@ import subprocess
 import sys
 from threading import Event
 from time import monotonic
+from types import SimpleNamespace
 
 import pytest
 
@@ -256,6 +257,136 @@ def test_KeyboardResizeExportAndReplay(tmp_path, monkeypatch) -> None:
     assert actual_csv == (tmp_path / "replay.csv").read_bytes(), "manifest replay changed output"
     html = (tmp_path / "scenario.html").read_text(encoding="utf-8")
     assert 'id="chart-spec"' in html and "PriceGeneratorView.Mount" in html, "export lacks the interactive chart specification or local runtime"
+
+
+@TERMINAL
+def test_PNGPreviewFallback(monkeypatch) -> None:
+    """Keep the text chart and explain why native image rendering is disabled."""
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench.app import Workbench
+
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    async def Interact() -> None:
+        """Check the text preview in the actual workbench."""
+
+        app = Workbench(preview="png")
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            preview = app.query_one("#preview", Static)
+            await _WaitFor(pilot, lambda: "PNG disabled by NO_COLOR" in preview.render().plain)
+            assert "candles" in preview.render().plain, "the fallback omitted the text chart"
+
+    asyncio.run(Interact())
+
+
+@TERMINAL
+def test_PNGPreviewWithoutExtra(monkeypatch) -> None:
+    """Keep the text preview usable without the optional graphics widget."""
+
+    from pricegenerator.workbench import png
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(png, "find_spec", lambda name: None if name == "textual_image" else find_spec(name))
+    assert png.ProbeImageWidget() == (None, "PNG needs [terminal-png]"), "missing extra was not explained"
+
+
+@TERMINAL
+def test_PNGProbeUsesOnlySixel(monkeypatch) -> None:
+    """Keep the text chart for a Kitty-only capability result."""
+
+    pytest.importorskip("resvg_py")
+    renderable = pytest.importorskip("textual_image.renderable")
+    widgets = pytest.importorskip("textual_image.widget")
+
+    from pricegenerator.workbench.png import ProbeImageWidget
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(renderable, "Image", renderable.TGPImage)
+    assert ProbeImageWidget() == (None, "PNG needs Sixel"), "Kitty must use the text preview"
+    monkeypatch.setattr(renderable, "Image", renderable.SixelImage)
+    assert ProbeImageWidget() == (widgets.SixelImage, ""), "Sixel should enable the native widget"
+
+
+@TERMINAL
+def test_PNGProbeRestoresWindowsOutputMode(monkeypatch) -> None:
+    """Enable Windows output processing for detection and restore it on failure."""
+
+    from pricegenerator.workbench.png import _VTOutput
+
+    terminal = SimpleNamespace(isatty=lambda: True)
+    observed = []
+
+    def SetMode(stream, mode) -> bool:
+        """Record a successful console mode change."""
+
+        observed.append((stream, mode))
+
+        return True
+
+    api = SimpleNamespace(
+        ENABLE_PROCESSED_OUTPUT=1, ENABLE_VIRTUAL_TERMINAL_PROCESSING=4,
+        get_console_mode=lambda stream: 2, set_console_mode=SetMode,
+    )
+    monkeypatch.setitem(sys.modules, "textual.drivers.win32", api)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "__stdout__", terminal)
+
+    with pytest.raises(ValueError, match="probe interrupted"), _VTOutput():
+        raise ValueError("probe interrupted")
+
+    assert observed == [(terminal, 7), (terminal, 2)], "the probe changed the user's Windows console mode"
+
+
+@TERMINAL
+def test_PNGPreviewWidget(monkeypatch) -> None:
+    """Feed the real terminal widget a decoded PriceGenerator export."""
+
+    pytest.importorskip("resvg_py")
+    widgets = pytest.importorskip("textual_image.widget")
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench import app as workbench
+
+    monkeypatch.setattr(workbench, "ProbeImageWidget", lambda: (widgets.SixelImage, ""))
+
+    async def Interact() -> None:
+        """Refresh real chart pixels and reflow the widget through the test driver."""
+
+        app = workbench.Workbench(preview="png")
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            preview = app.query_one("#preview", Static)
+            image = app.query_one("#preview-image", widgets.SixelImage)
+            await _WaitFor(pilot, lambda: image.image is not None)
+            original = image.image.tobytes()
+            width = image.region.width
+            await pilot.press("end", "ctrl+u", "4", "2")
+            assert "Stale preview" in preview.render().plain, "the displayed PNG lost its draft provenance"
+            await pilot.press("f1")
+            assert not app.query_one("#body").display, "the chart body remained visible in help"
+            await pilot.press("escape")
+            assert app.focused.id == "seed", "returning from help failed to restore focus"
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: preview.render().plain == "Preview · PNG · First 48 of 150")
+            assert image.image.tobytes() != original, "the edited draft did not change the rendered PNG"
+            await pilot.resize_terminal(120, 32)
+            assert image.region.width > width, "the PNG widget did not grow with the terminal"
+
+            def RejectRaster(data):
+                """Simulate an unavailable rasterizer during the next refresh."""
+
+                raise OSError("rasterizer unavailable")
+
+            monkeypatch.setattr(workbench, "RasterizePreview", RejectRaster)
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: "PNG rendering failed" in preview.render().plain)
+            assert not image.display and "candles" in preview.render().plain, "a failed export left stale pixels"
+
+    asyncio.run(Interact())
 
 
 @TERMINAL
