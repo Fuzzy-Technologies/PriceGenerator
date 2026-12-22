@@ -287,7 +287,7 @@ def NotebookHTML(spec: ChartSpec) -> str:
 
     from .interactive import RenderInteractive
 
-    content = escape(RenderInteractive(spec), quote=True)
+    content = escape(RenderInteractive(spec, market_stress=True), quote=True)
 
     return (
         f'<iframe title="{escape(spec.title, quote=True)}" srcdoc="{content}" '
