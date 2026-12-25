@@ -165,4 +165,26 @@ pricegenerator replay-ensemble run.json --workers 1 --chunk-size 19997 --output 
 
 Чтобы повторить замер у себя, скачайте скрипт и выполните `python -I measure_generation.py 1000000` в окружении с версией 2.2.1. [Скрипт замера](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Время всех запусков и контрольные суммы CSV (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
 
+### Сравнение ревизий
+
+В рабочей копии проверяемой ревизии на Windows или Linux замените
+`BASELINE_SHA` полным SHA локального коммита с поддержкой обоих генераторов
+и потокового экспорта. Используйте одно окружение с зафиксированными
+версиями зависимостей для обеих ревизий.
+
+```sh
+python -m tools.benchmark_rng_compare --baseline-commit BASELINE_SHA --rows 100000 --repeat 5 --output build/rng-comparison.json
+```
+
+Отчёт сохраняет отдельные замеры, идентификаторы исходников, контрольные
+суммы и пиковый RSS процесса там, где он доступен. Генерацию, запись полной
+таблицы в CSV и атомарный потоковый экспорт измеряют отдельно. Для полного
+пути сначала складывают время генерации и записи каждого прогона, затем
+считают медиану. Для каждого генератора CSV должен совпадать побайтно между
+двумя ревизиями и способами экспорта.
+
+Когда файл появится в основной ветке, запустите **Generator and export comparison** на ветке
+`develop` или `master` и укажите полный SHA коммита-предка. Задание сохраняет
+JSON-артефакт без порогов производительности и без публикации пакета.
+
 [English](../en/experiments.md)
