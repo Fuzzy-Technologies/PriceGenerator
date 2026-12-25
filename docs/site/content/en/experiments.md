@@ -152,4 +152,24 @@ quantile series in the report remain in memory. Choose 2–10,000 paths and
 
 To measure your own machine, download the script and run `python -I measure_generation.py 1000000` with 2.2.1 installed. [Benchmark script](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Timings and CSV checksums (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
 
+### Compare revisions
+
+From the candidate checkout on Windows or Linux, replace `BASELINE_SHA` with
+the full SHA of a local commit that supports both RNG engines and streaming.
+Use one environment with the locked dependencies for both revisions.
+
+```sh
+python -m tools.benchmark_rng_compare --baseline-commit BASELINE_SHA --rows 100000 --repeat 5 --output build/rng-comparison.json
+```
+
+The report records individual runs, source identities, output hashes, and
+process peak RSS where available. Generation, full CSV writing, and atomic
+streaming export have separate timings. The full-path total is the median of
+the generation and CSV times added within each run. Each engine must produce
+identical CSV bytes across the two revisions and export paths.
+
+Once the workflow is on the default branch, dispatch **Generator and export comparison** on `develop`
+or `master` and supply a baseline ancestor's full SHA. The job retains the
+JSON artifact and has no performance threshold or release step.
+
 [Русский](../ru/experiments.md)
