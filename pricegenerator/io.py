@@ -7,7 +7,7 @@ import re
 
 import pandas as pd
 
-from pricegenerator.market_data import OHLCV_COLUMNS, OHLCVError, ValidateOHLCV
+from pricegenerator.market_data import OHLCV_COLUMNS, OHLCVError, VALUE_COLUMNS, ValidateOHLCV
 
 
 NUMBER_PATTERN = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\Z")
@@ -83,8 +83,9 @@ def _WriteCanonicalCSV(canonical, stream, *, header=True, volume_as_count=False)
     if header:
         writer.writerow(OHLCV_COLUMNS)
 
-    for row in canonical.itertuples(index=False, name=None):
-        # The canonical UTC nanosecond dtype makes NumPy emit all nine digits.
-        instant = str(row[0].asm8) + "Z"
-        volume = int(row[-1]) if volume_as_count else row[-1]
-        writer.writerow((instant, *row[1:-1], volume))
+    # NumPy spells UTC instants with all nine digits without boxing each as a Timestamp.
+    instants = canonical["datetime"].to_numpy(dtype="datetime64[ns]")
+    columns = (canonical[name] for name in VALUE_COLUMNS)
+
+    for instant, opening, high, low, close, volume in zip(instants, *columns):
+        writer.writerow((f"{instant}Z", opening, high, low, close, int(volume) if volume_as_count else volume))
