@@ -1,0 +1,130 @@
+{
+  "market": {
+    "modules": {
+      "csv_streaming": {
+        "en": "Read canonical OHLCV CSV in bounded chunks using the same validation rules throughout the file.",
+        "ru": "Чтение канонического CSV со свечами частями. Одни и те же правила проверки действуют для всего файла."
+      },
+      "models": {
+        "en": "Generate a regime-model path as individual numeric candles or as blocks. Both forms default to the configured random engine. GenerateRows also accepts a caller-supplied generator.",
+        "ru": "Генерация ряда модели со сменой режимов по одной свече или блоками. В обоих случаях по умолчанию используется движок из конфигурации. В GenerateRows можно передать свой генератор."
+      },
+      "streaming": {
+        "en": "Generate and verify long OHLCV paths in chunks or write successive frames to a single CSV file. Scenario export and replay work without holding the entire candle table in memory.",
+        "ru": "Генерация и проверка длинных рядов OHLCV частями, а также запись нескольких таблиц в один CSV. При экспорте и воспроизведении сценария весь ряд не нужно хранить в памяти."
+      }
+    },
+    "symbols": {
+      "config.GenerationConfig": {
+        "en": "Immutable settings for a regime-model path. The default regime_v3 yields whole volume counts. Choose regime_v2 for continuous volume. Price dynamics are specified per candle. The whole timeline must fit within the supported UTC range.",
+        "ru": "Неизменяемые параметры ряда со сменой режимов. По умолчанию regime_v3 выдаёт целочисленный объём. Для непрерывного объёма выберите regime_v2. Параметры движения цены относятся к одной свече. Весь ряд должен укладываться в допустимый диапазон дат UTC."
+      },
+      "csv_streaming.ReadCSVChunks": {
+        "en": "Yield OHLCV DataFrames with UTC timestamps and a fresh RangeIndex. Order, uniqueness, timezone awareness and spacing are checked across chunk boundaries. Exhaust the iterator to validate the entire file. Close the generator to release a path early, and close caller-owned streams yourself.",
+        "ru": "Возвращает таблицы OHLCV по очереди, каждую с отметками времени в UTC и своим RangeIndex. Порядок, уникальность, наличие часового пояса и интервалы проверяются и на границах частей. Для проверки всего файла прочитайте итератор до конца. Чтобы раньше освободить файл, закройте генератор. Переданный текстовый поток закрывает вызывающий код."
+      },
+      "models.GenerateBatches": {
+        "en": "Yield blocks of (open, high, low, close, volume) rows using the configured engine. Python yields lists of rows and PCG64 yields NumPy arrays. Random state continues across block boundaries.",
+        "ru": "Возвращает блоки строк (open, high, low, close, volume) с выбранным движком. Python выдаёт списки строк, PCG64 — массивы NumPy. Состояние генератора сохраняется при переходе между блоками."
+      },
+      "models.DEFAULT_BATCH_SIZE": {
+        "en": "Default maximum number of rows per block returned by GenerateBatches.",
+        "ru": "Максимальное число строк в блоке GenerateBatches по умолчанию."
+      },
+      "streaming.ExportScenario": {
+        "en": "Stream a regime, bootstrap or scripted scenario into a CSV and return its replay manifest. The writer replaces the destination atomically after generation succeeds.",
+        "ru": "Записывает сценарий со сменой режимов, блочный бутстрап или сценарий по правилам в CSV частями и возвращает манифест воспроизведения. Файл назначения заменяется атомарно после успешной генерации."
+      },
+      "streaming.ReplayToCSV": {
+        "en": "Replay a manifest to a CSV and verify the candle fingerprint before replacing the destination. Bootstrap replay also verifies the supplied reference candles.",
+        "ru": "Воспроизводит ряд из манифеста в CSV и сверяет контрольную сумму свечей перед заменой файла. Для бутстрапа также проверяет исходный ряд."
+      }
+    },
+    "terms": {
+      "config.GenerationConfig.horizon": {
+        "en": "Positive candle count. The last timestamp is start plus (horizon − 1) intervals and must fit the supported UTC range.",
+        "ru": "Положительное число свечей. Последняя отметка отстоит от начала на horizon − 1 интервалов и должна укладываться в допустимый диапазон UTC."
+      },
+      "config.GenerationConfig.rng_engine": {
+        "en": "Use python for the default MT19937 stream or pcg64 for NumPy PCG64. The manifest records the engine and draw scheme for replay.",
+        "ru": "Выберите python для потока MT19937 по умолчанию или pcg64 для NumPy PCG64. Манифест сохраняет движок и порядок выборки случайных величин для воспроизведения."
+      },
+      "models.GenerateBatches.batch_size": {
+        "en": "Positive maximum row count per yielded block. Changing the block size preserves the candle sequence.",
+        "ru": "Положительное максимальное число строк в блоке. При изменении размера блока последовательность свечей сохраняется."
+      },
+      "progress": {
+        "en": "Optional callback receiving completed and total candle counts after each chunk. If it raises, the pending replacement is cancelled.",
+        "ru": "Необязательная функция, которая получает число готовых свечей и общий размер ряда после каждого чанка. Если она выдаёт исключение, замена файла отменяется."
+      }
+    }
+  },
+  "research": {
+    "modules": {
+      "fuzzy_diagnostics": {
+        "en": "Estimate market stress from range and volume and directional pressure from candle bodies and close-to-close movement. Install pricegenerator[fuzzy] to compute these diagnostics.",
+        "ru": "Оценка рыночного стресса по диапазонам и объёмам свечей и направленного давления по телам свечей и изменениям цен закрытия. Для расчёта установите pricegenerator[fuzzy]."
+      }
+    },
+    "symbols": {
+      "fuzzy_diagnostics.MarketStress": {
+        "en": "Return the stress score, volatility ratio and activity ratio for each closed candle on a UTC index. The latest window is compared with the preceding reference window. Missing measurements produce NaNs.",
+        "ru": "Возвращает оценку стресса и отношения волатильности и активности для каждой закрытой свечи с индексом UTC. Текущее окно сравнивается с предыдущим опорным окном. Недостающие значения представлены NaN."
+      },
+      "fuzzy_diagnostics.DirectionalPressure": {
+        "en": "Return the signed Bulls/Bears score, path efficiency and body balance per candle, indexed in UTC. The score ranges from −1 to +1. A flat window is neutral and incomplete history leaves gaps.",
+        "ru": "Возвращает оценку Bulls/Bears со знаком, эффективность траектории и баланс тел для каждой свечи с индексом UTC. Оценка лежит в диапазоне от −1 до +1. Окно без движения нейтрально, при нехватке истории остаются пропуски."
+      },
+      "fuzzy_diagnostics.DEFAULT_OBSERVATION_WINDOW": {
+        "en": "Default observation window of ten closed candles for both diagnostics.",
+        "ru": "Окно наблюдения по умолчанию для обоих индикаторов, десять закрытых свечей."
+      },
+      "fuzzy_diagnostics.DEFAULT_REFERENCE_WINDOW": {
+        "en": "Default Market Stress reference window of 50 closed candles before the observation window.",
+        "ru": "Опорное окно Market Stress по умолчанию, 50 закрытых свечей перед окном наблюдения."
+      }
+    },
+    "terms": {
+      "data": {
+        "en": "Validated OHLCV candles in time order. Diagnostic windows count observed candles across timestamp gaps.",
+        "ru": "Проверенные свечи OHLCV в порядке времени. В окнах учитываются наблюдаемые свечи, в том числе по обе стороны от разрывов во времени."
+      },
+      "observation_window": {
+        "en": "Positive number of observed candles ending at the current close. Directional pressure also requires the close immediately preceding the window.",
+        "ru": "Положительное число наблюдаемых свечей до текущего закрытия включительно. Для направленного давления нужна также цена закрытия непосредственно перед окном."
+      },
+      "reference_window": {
+        "en": "Positive number of reference candles immediately before the observation window.",
+        "ru": "Положительное число опорных свечей непосредственно перед окном наблюдения."
+      },
+      "monte_carlo.EnsembleReport.draw_scheme": {
+        "en": "Identifier for the model's random draws, recorded along with the engine for replay.",
+        "ru": "Идентификатор порядка выборки случайных величин. Для воспроизведения сохраняется вместе с движком."
+      },
+      "chunk_size": {
+        "en": "Positive candle count per chunk when paths are generated to temporary storage.",
+        "ru": "Положительное число свечей в части ряда при генерации во временное хранилище."
+      }
+    }
+  },
+  "chart": {
+    "modules": {
+      "workbench.__main__": {
+        "en": "Start the interactive terminal workbench with python -m pricegenerator.workbench. Install pricegenerator[terminal] for text previews or pricegenerator[terminal-png] for the optional Sixel preview.",
+        "ru": "Запуск терминального интерфейса командой python -m pricegenerator.workbench. Для текстового предпросмотра установите pricegenerator[terminal], для дополнительного предпросмотра Sixel — pricegenerator[terminal-png]."
+      }
+    },
+    "symbols": {
+      "workbench.__main__.Main": {
+        "en": "Read the process arguments and start the workbench. Use --config for a GenerationConfig JSON file and --preview png to request an in-terminal PNG. The workbench saves CSV, replay manifests and offline HTML locally.",
+        "ru": "Читает аргументы процесса и запускает терминальный интерфейс. Аргумент --config принимает файл JSON с GenerationConfig, а --preview png включает запрос PNG в терминале. Интерфейс сохраняет CSV, манифесты и автономный HTML локально."
+      }
+    },
+    "terms": {
+      "market_stress": {
+        "en": "Include the offline Stress and Bulls/Bears modes in the low-level HTML renderer when the fuzzy extra is installed. Defaults to False.",
+        "ru": "Добавляет режимы Stress и Bulls/Bears при низкоуровневом построении HTML, если установлено дополнение fuzzy. По умолчанию False."
+      }
+    }
+  }
+}

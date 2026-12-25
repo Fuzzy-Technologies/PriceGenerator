@@ -3,7 +3,10 @@ layout: default
 ---
 {% assign lang = page.lang %}
 {% assign words = site.data.api_ui[lang] %}
-{% assign catalog = site.data.api_2_2_1 %}
+{% assign catalog = site.data.api_2_2_1 -%}
+{% assign glossaries = site.data.api_copy -%}
+{% if page.api_root %}{% assign catalog = site.data.api_draft %}{% assign glossaries = site.data.api_draft_copy %}{% endif -%}
+{% assign source_ref = page.api_source_ref | default: 'v2.2.1' %}
 {% assign topic = page.api_topic %}
 {% assign topics = catalog.topics %}
 <div class="api-shell">
@@ -19,7 +22,7 @@ layout: default
   </details>
 </aside>
 <div class="api-content">
-  <p class="api-breadcrumb">{% if topic == 'index' %}PriceGenerator 2.2.1{% else %}<a href="{% include api_url.html locale=lang %}">{{ words.title }}</a> <span> / 2.2.1</span>{% endif %}</p>
+  <p class="api-breadcrumb">{% if topic == 'index' %}PriceGenerator {{ catalog.version }}{% else %}<a href="{% include api_url.html locale=lang %}">{{ words.title }}</a> <span> / {{ catalog.version }}</span>{% endif %}{% if page.api_root %} · {{ words.draft }}{% endif %}</p>
   {% if topic == 'index' %}
   <h1>{{ words.title }}</h1><p class="api-lead">{{ words.intro }}</p>
   <img class="project-art api-cover" src="{{ '/docs/assets/pricegenerator-product-card.webp' | relative_url }}" width="1774" height="887" alt="{{ words.logo_alt }}">
@@ -41,7 +44,7 @@ print(candles.head())</code></pre>
   <details class="api-example"><summary>{{ words.examples }}</summary>
   <p>{{ example[lang] | escape }}</p><pre tabindex="0"><code>{{ example.code | strip | escape }}</code></pre></details>
   {% for pair in catalog.modules %}{% assign mod_id = pair[0] %}{% assign module = pair[1] %}{% if module.topic == topic %}
-    {% assign copy = site.data.api_copy[module.domain] %}{% assign source = 'https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/pricegenerator/' | append: module.file %}
+    {% assign copy = glossaries[module.domain] %}{% assign source = 'https://github.com/Fuzzy-Technologies/PriceGenerator/blob/' | append: source_ref | append: '/pricegenerator/' | append: module.file %}
     <section class="api-module" aria-labelledby="module-{{ mod_id }}"><h2 id="module-{{ mod_id }}"><code>pricegenerator.{{ mod_id }}</code></h2>
     <p class="api-description">{{ copy.modules[mod_id][lang] | escape }}</p>
     <ul class="api-symbol-index">{% for entry in module.entries %}<li><a href="#{{ entry.key }}"><code>{{ entry.name }}</code></a></li>{% endfor %}</ul>
@@ -63,7 +66,7 @@ print(candles.head())</code></pre>
   {% endif %}
 </div></div>
 <template id="api-search-data">
-{% for pair in catalog.modules %}{% assign module = pair[1] %}{% assign copy = site.data.api_copy[module.domain] %}{% capture dest %}{% include api_url.html locale=lang topic=module.topic %}{% endcapture %}
+{% for pair in catalog.modules %}{% assign module = pair[1] %}{% assign copy = glossaries[module.domain] %}{% capture dest %}{% include api_url.html locale=lang topic=module.topic %}{% endcapture %}
 <a href="{{ dest }}#module-{{ pair[0] }}" data-name="{{ pair[0] }}" data-terms="{{ copy.modules[pair[0]][lang] | escape }}">pricegenerator.{{ pair[0] }}</a>
 {% for entry in module.entries %}<a href="{{ dest }}#{{ entry.key }}" data-name="{{ entry.name }}" data-aliases="{% for alias in catalog.aliases %}{% if alias[1] == entry.key %}{{ alias[0] }} {% endif %}{% endfor %}" data-terms="{{ entry.terms | join: ' ' | escape }} {{ copy.symbols[entry.key][lang] | escape }}">pricegenerator.{{ entry.key }}</a>{% endfor %}
 {% for constant in module.constants %}<a href="{{ dest }}#{{ pair[0] }}.{{ constant.name }}" data-name="{{ constant.name }}">pricegenerator.{{ pair[0] }}.{{ constant.name }}</a>{% endfor %}
