@@ -12,6 +12,7 @@ import pandas as pd
 from pricegenerator._version import __version__
 from pricegenerator.config import GenerationConfig
 from pricegenerator.generation import Generate
+from pricegenerator.market_data import VALUE_COLUMNS
 from pricegenerator.rng import GetRNGEngine
 
 
@@ -58,10 +59,13 @@ def _NewFingerprint():
 def _UpdateFingerprint(digest, canonical):
     """Append the exact wire representation of an already validated chunk."""
 
-    for row in canonical.itertuples(index=False, name=None):
-        serialized = [int(row[0].value), *(float(value).hex() for value in row[1:])]
-        digest.update(json.dumps(serialized, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
-        digest.update(b"\n")
+    instants = canonical["datetime"].array.asi8
+    columns = (canonical[name] for name in VALUE_COLUMNS)
+
+    for instant, opening, high, low, close, volume in zip(instants, *columns):
+        # Integer nanoseconds and finite float.hex() tokens need no JSON escaping.
+        serialized = f'[{instant},"{opening.hex()}","{high.hex()}","{low.hex()}","{close.hex()}","{volume.hex()}"]\n'
+        digest.update(serialized.encode("ascii"))
 
 
 def _ScenarioFingerprint(manifest: Mapping[str, Any]) -> str:
