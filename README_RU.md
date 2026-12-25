@@ -15,7 +15,24 @@ PriceGenerator генерирует котировки для тестирова
 
 **Скорость генерации.** На сервере с AMD EPYC 9V74 под Linux один процесс Python сгенерировал миллион минутных свечей за **3,72 с**. Вместе с записью в локальный CSV весь процесс занял **8,59 с**. Это медианы пяти запусков версии 2.2.1 с PyPI. [Как измеряли скорость](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#performance) · [Посмотреть и скачать все 32 траектории из примера](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#paths)
 
-**[PriceGenerator 2.3 в картинках](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/)** · Посмотрите терминал, выгрузку миллиона свечей и оба режима нечёткого индикатора.
+## Попробуйте терминал 2.3
+
+В [рабочей копии 2.3 с выбором движка](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
+
+```sh
+python -m pip install ".[terminal-png,fuzzy]"
+python -m pricegenerator.workbench --preview png
+```
+
+Клавишей **Tab** перейдите в **RNG engine**, выберите `pcg64` стрелками и **Enter**. Нажмите **F2** для предпросмотра, **F3** для записи CSV и манифеста, **F4** для интерактивного HTML. **F1** открывает справку, **Ctrl+Q** завершает работу.
+
+Для `regime_v2` и `regime_v3` по умолчанию выбран Python. Добавьте `--rng-engine pcg64` к команде `generate` или `monte-carlo`. Для постоянной настройки сохраните `{"rng_engine":"pcg64"}` в `fast.json` и передайте `--config fast.json` любой из этих команд или терминалу. Явный аргумент CLI имеет приоритет над JSON. В Python укажите `GenerationConfig(rng_engine="pcg64")`. При смене движка тот же seed даёт другой ряд. Сохраните манифест для повтора.
+
+[Демо терминала](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/) · [Черновик релиза 2.3](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-3/) · [Замеры на двух стендах](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#rng-benchmark)
+
+**Промпт для ИИ-агента**
+
+> В пустой папке запусти установленный PriceGenerator 2.3 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
 
 ## Установка
 

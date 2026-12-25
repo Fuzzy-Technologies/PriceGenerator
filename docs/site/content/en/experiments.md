@@ -99,30 +99,46 @@ On a Linux x86-64 server with an AMD EPYC 9V74, one Python process generated **1
 
 Each column shows its own median over five fresh processes per size. The benchmark used the PyPI 2.2.1 package with CPython 3.14.10, pandas 2.3.3, NumPy 2.3.5 and seed 42. The timer covered `Generate` and `WriteCSV`, including their validation and the buffered local file write. Imports, warm-up, checksums and chart rendering took place outside the measured stages or were omitted. The host and storage affect the result.
 
-### Compare Python and PCG64 on the same host
+<a id="rng-benchmark"></a>
 
-On an AMD EPYC 9V45 Linux host, PCG64 generated the complete validated
-one-million-row, one-minute OHLCV DataFrame in **0.67 seconds**, about
-**1.50 million candles/s**. Five fresh processes per engine used seed 42,
-CPython 3.14.11, pandas 2.3.3 and NumPy 2.3.5.
+### Compare Python and PCG64 on two hosts
 
-| Runtime and engine | Generate (median) | Write CSV (median) | Peak process RSS during generation |
-| :----------------- | ----------------: | -----------------: | ---------------------------------: |
-| PyPI 2.2.1 Python  | 2.77 s            | 4.11 s             | 405.4 MiB                          |
-| Checkout Python    | 3.21 s            | 3.89 s             | 405.5 MiB                          |
-| Checkout PCG64     | 0.67 s            | 3.86 s             | 230.9 MiB                          |
+On the faster run, **0.67 s** produced a complete, validated OHLCV DataFrame, about **1.50 million candles/s**. The second median was **2.10 s**. Generation with PCG64 used about **43% less peak process memory** than 2.2.1 on both hosts. Compare versions within each column.
 
-The Python runs wrote byte-identical CSVs. PCG64 used its own random sequence.
-Peak RSS includes imports, warm-up and the complete table. CSV writing was
-timed separately, including integer-volume formatting and closing the file.
-The script and JSON record the individual runs and output checksums.
-[Benchmark evidence](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-rng.json)
+| 1,000,000 minute candles                  | AMD EPYC 9V45     | AMD EPYC 9V74     |
+| :---------------------------------------- | ----------------: | ----------------: |
+| 2.2.1 · Python                            | 2.77 s            | 10.46 s           |
+| 2.3 · Python (default)                    | 3.21 s            | 7.36 s            |
+| **2.3 · PCG64**                           | 0.67 s            | 2.10 s            |
+| Generation speedup vs 2.2.1               | **4.16×**         | **4.99×**         |
+| Generation + CSV, 2.2.1 → PCG64           | 7.08 → 4.53 s     | 25.57 → 13.01 s   |
+| Speedup including CSV                     | **1.56×**         | **1.97×**         |
+| Peak RSS during generation, 2.2.1 → PCG64 | 405.4 → 230.9 MiB | 404.3 → 229.9 MiB |
 
-From the checkout, use the same installed dependency versions for both runtimes.
+#### What the timers include
+
+| Host and variant  | Generate, s | WriteCSV, s | Paired total, s | RSS, MiB |
+| :---------------- | ----------: | ----------: | --------------: | -------: |
+| 9V45 · 2.2.1      | 2.77        | 4.11        | 7.08            | 405.4    |
+| 9V45 · 2.3 Python | 3.21        | 3.89        | 7.05            | 405.5    |
+| 9V45 · 2.3 PCG64  | 0.67        | 3.86        | 4.53            | 230.9    |
+| 9V74 · 2.2.1      | 10.46       | 13.98       | 25.57           | 404.3    |
+| 9V74 · 2.3 Python | 7.36        | 10.38       | 17.74           | 404.2    |
+| 9V74 · 2.3 PCG64  | 2.10        | 9.13        | 13.01           | 229.9    |
+
+Each variant ran five times in fresh processes, interleaved by round. All used `regime_v3`, seed 42, one-minute intervals from 2000-01-01 UTC and one million rows. Generate includes DataFrame construction and validation. WriteCSV includes validation, integer volume formatting and a buffered local write through close. The combined figure is the median of the five **paired sums**. Ratios use unrounded times. Peak RSS is the maximum through generation, including imports and warm-up.
+
+Both Linux x86-64 hosts reported 9 logical CPUs, CPython 3.14.11, pandas 2.3.3 and NumPy 2.3.5. The processor labels describe the hosts, 9V45 (96 cores) and 9V74 (80 cores). They do not measure dedicated capacity. The 9V45 recording identifies a working tree based on `b094c44` and the 9V74 recording a tree based on `74cc82d`. Both record source and recipe hashes. Shared load and storage vary. PCG64 generation ranged from 0.62 to 0.92 s and from 1.37 to 6.01 s respectively. The earlier 2.2.1 size sweep above was a separate run.
+
+Imports, configuration, a 16-row warm-up and checksum verification are outside the timers. A streaming CLI export with a manifest additionally computes a fingerprint. Terminal preview, chart rendering and replay are separate operations. Python wrote byte-identical CSVs in this scenario on both versions. PCG64 produced a different repeatable series. The default engine was slower on 9V45.
+
+[9V45 measurements and SHA-256](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-rng.json) · [9V74 measurements and SHA-256](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-9v74-2026-12-22.json)
+
+Use a clean checkout with the same dependencies and an empty target directory. Keep Windows measurements separate with the commit, OS build, CPU, RAM, drive and power profile. Leave unavailable RSS values blank.
 
 ```sh
-python -m pip install --target build/released-pricegenerator --no-deps pricegenerator==2.2.1
-python -m tools.benchmark_rng --released-package-path build/released-pricegenerator --output build/rng-speed.json
+python -m pip install --target build/released --no-deps pricegenerator==2.2.1
+python -m tools.benchmark_rng --rows 1000000 --repeat 5 --released-package-path build/released --output build/speed.json
 ```
 
 ### Streaming in 2.3

@@ -2,21 +2,59 @@
 layout: default
 lang: ru
 route: quick-start
-title: "Первые 240 свечей в PriceGenerator"
+title: "Быстрый старт с PriceGenerator"
 permalink: /ru/quick-start/
 redirect_from:
   - /docs/site/content/ru/quick-start.html
 ---
-# Первые 240 свечей в PriceGenerator
+# Быстрый старт с PriceGenerator
 {: id="первый-прогон-pricegenerator" }
 
-В этом примере вы получите четыре часа минутных котировок, откроете свечной график с индикаторами и проверите, что из сохранённых настроек можно получить точно такой же CSV. [Как устроена модель](https://fuzzy-technologies.com/PriceGenerator/ru/scenario-guide/) · [Что нового в 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/)
+Начните с демо терминала 2.3 на 160 свечах или повторите [пример стабильной версии на 240 свечах](#stable-221). [Как устроена модель](https://fuzzy-technologies.com/PriceGenerator/ru/scenario-guide/) · [Что нового в 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/)
 
 Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
 
-[PriceGenerator 2.3 в картинках](preview-2-3.md)
+## Попробуйте 2.3 в терминале
+
+В [рабочей копии 2.3 с выбором движка](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
+
+```sh
+python -m pip install ".[terminal-png,fuzzy]"
+python -m pricegenerator.workbench --preview png
+```
+
+Клавишей **Tab** перейдите в **RNG engine**, выберите `pcg64` стрелками и **Enter**. Нажмите **F2** для предпросмотра, **F3** для записи CSV и манифеста, **F4** для интерактивного HTML. **F1** открывает справку, **Ctrl+Q** завершает работу.
+
+[Демо терминала · MP4 & GIF](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+
+### Как включить PCG64
+
+Для `regime_v2` и `regime_v3` по умолчанию выбран Python. Добавьте `--rng-engine pcg64` к команде `generate` или `monte-carlo`. Для постоянной настройки сохраните `{"rng_engine":"pcg64"}` в `fast.json` и передайте `--config fast.json` любой из этих команд или терминалу. Явный аргумент CLI имеет приоритет над JSON. В Python укажите `GenerationConfig(rng_engine="pcg64")`. При смене движка тот же seed даёт другой ряд. Сохраните манифест для повтора.
+
+```sh
+python -m pricegenerator generate --seed 42 --horizon 160 --start 2026-01-01T00:00:00Z --timeframe-seconds 60 --rng-engine pcg64 --output run.csv --manifest run.json
+python -m pricegenerator replay run.json --chunk-size 37 --output repeat.csv
+python -m pricegenerator chart run.csv --output run.html --no-view
+```
+
+Откройте `run.html` и переключитесь с Market Stress на Bulls/Bears. Для генерации в памяти используйте Python API.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+config = GenerationConfig(seed=42, horizon=1_000_000, timeframe_seconds=60, rng_engine="pcg64")
+candles = Generate(config)
+assert len(candles) == config.horizon
+```
+
+[Замеры на двух стендах](experiments.md#rng-benchmark) · [Черновик релиза 2.3](release-2-3.md)
+
+### Промпт для ИИ-агента
+
+> В пустой папке запусти установленный PriceGenerator 2.3 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
 
 ## Установка PriceGenerator 2.2.1
+{: #stable-221 }
 
 Для [версии 2.2.1 на PyPI](https://pypi.org/project/pricegenerator/2.2.1/) подойдёт CPython 3.10–3.15. Создайте виртуальное окружение с помощью установленного у вас Python.
 
