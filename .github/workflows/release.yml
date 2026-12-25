@@ -112,6 +112,8 @@ jobs:
           (cd dist && sha256sum --check SHA256SUMS)
           python tools/release_verify.py --artifacts dist
           python tools/release_install.py dist
+      - name: Exercise installed terminal PNG and fuzzy diagnostics from both archives
+        run: python tools/release_install.py dist --workbench
 
   publish:
     if: inputs.publish && github.ref == 'refs/heads/master'

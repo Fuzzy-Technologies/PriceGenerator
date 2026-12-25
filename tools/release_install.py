@@ -10,6 +10,7 @@ from pathlib import Path
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODES = ("core", "export")
+EXTRAS = {"export": "export", "fuzzy": "fuzzy", "workbench": "terminal-png,fuzzy"}
 
 
 def Run(arguments, directory):
@@ -51,7 +52,7 @@ def Verify(artifact, modes=DEFAULT_MODES):
         smoke = SOURCE_ROOT / "tests/test_packaging.py"
 
         for mode in modes:
-            requirement = artifact if mode == "core" else f"{artifact}[{mode}]"
+            requirement = artifact if mode == "core" else f"{artifact}[{EXTRAS[mode]}]"
             Run([python, "-m", "pip", "install", "-c", constraints, requirement], directory)
             Run([python, "-I", smoke, mode], directory)
 
@@ -67,19 +68,22 @@ def Main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--fuzzy", action="store_true", help="Verify the scalar fuzzy extra on Python 3.13–3.15.")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--fuzzy", dest="modes", action="store_const", const=("fuzzy",),
+                         help="Verify the scalar fuzzy extra on Python 3.13–3.15.")
+    options.add_argument("--workbench", dest="modes", action="store_const", const=("workbench",),
+                         help="Verify terminal-png and fuzzy together through the installed workbench.")
+    parser.set_defaults(modes=DEFAULT_MODES)
     arguments = parser.parse_args()
     artifacts = sorted(arguments.directory.resolve().glob("*.whl")) + sorted(arguments.directory.resolve().glob("*.tar.gz"))
 
     if len(artifacts) != 2:
         parser.error("Expected exactly one wheel and one sdist")
 
-    modes = ("fuzzy",) if arguments.fuzzy else DEFAULT_MODES
-
     for artifact in artifacts:
-        Verify(artifact, modes)
+        Verify(artifact, arguments.modes)
 
-    print(f"Verified {'/'.join(modes)} wheel and sdist with Python {sys.version.split()[0]}")
+    print(f"Verified {'/'.join(arguments.modes)} wheel and sdist with Python {sys.version.split()[0]}")
 
 
 if __name__ == "__main__":
