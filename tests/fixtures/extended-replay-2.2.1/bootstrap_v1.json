@@ -1,0 +1,25 @@
+{
+  "config": {
+    "block_length": 3,
+    "count": 17,
+    "initial_price": 1.0,
+    "seed": 12,
+    "start": "2024-01-01T21:34:05.123456789+00:00",
+    "timeframe_seconds": 7
+  },
+  "environment": {
+    "implementation": "CPython",
+    "numpy": "2.3.5",
+    "pandas": "2.3.3",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.14.11"
+  },
+  "library_version": "2.2.1",
+  "manifest_version": 1,
+  "model": "bootstrap_v1",
+  "model_version": 1,
+  "output_fingerprint": "c57e617a3df9cbed999cc1bec1bae6b89466fe137c0bb057a20fd682e9faf99c",
+  "rng": "numpy.PCG64",
+  "source_fingerprint": "8e4bc6f5ee0a1452d3f3967a0a4c8d921557a22b0aed14381d9e1c0b81c30b0a",
+  "source_semantics": "regular timestamps; first source row excluded; joint gap/body/wicks/volume; non-circular blocks"
+}
