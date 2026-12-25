@@ -73,6 +73,15 @@ All finite float64 values, including subnormals and signed zero, round-trip
 exactly. The writer does not retain a source timezone's presentation offset;
 its UTC instant is retained.
 
+`pricegenerator.csv_streaming.ReadCSVChunks(source, *, chunk_size=10_000,
+assume_timezone=None, timeframe_seconds=None, allow_gaps=True)` yields
+canonical frames with a fresh RangeIndex and at most `chunk_size` rows each.
+It checks order, uniqueness, timezone awareness and spacing across chunk
+boundaries. Invalid data raise `OHLCVError` with the CSV line when available.
+Consume the iterator fully to validate the entire file. A header-only CSV
+yields no chunks. To release a path early, call `close()` on the iterator.
+Caller-owned text streams remain open.
+
 The v2 APIs replace the historical mutable loader/saver methods and their
 headerless CSV format. Historical datasets must be converted deliberately to
 the six headered fields with an explicit timezone policy. No legacy runtime or
