@@ -18,7 +18,44 @@ configured model assumptions.
 
 PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
 
-[PriceGenerator 2.3 in pictures](preview-2-3.md)
+## Try 2.3 in the terminal
+
+In a clean [2.3 checkout with the engine selector](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
+
+```sh
+python -m pip install ".[terminal-png,fuzzy]"
+python -m pricegenerator.workbench --preview png
+```
+
+**Tab** to **RNG engine**, choose `pcg64` with **Enter** and the arrow keys, then press **F2**. **F3** saves CSV and a replay manifest. **F4** writes the offline chart. **F1** shows shortcuts and **Ctrl+Q** exits.
+
+[Terminal tour · MP4 & GIF](preview-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+
+### Choose PCG64
+
+Python is the default for `regime_v2` and `regime_v3`. For PCG64 pass `--rng-engine pcg64` to `generate` or `monte-carlo`. Save `{"rng_engine":"pcg64"}` as `fast.json` and use `--config fast.json` in either command or the workbench. Explicit CLI flags override JSON. In Python set `GenerationConfig(rng_engine="pcg64")`. The same seed gives a different stream when you switch engines. Keep the manifest for replay.
+
+```sh
+python -m pricegenerator generate --seed 42 --horizon 160 --start 2026-01-01T00:00:00Z --timeframe-seconds 60 --rng-engine pcg64 --output run.csv --manifest run.json
+python -m pricegenerator replay run.json --chunk-size 37 --output repeat.csv
+python -m pricegenerator chart run.csv --output run.html --no-view
+```
+
+Open `run.html` and switch from Market Stress to Bulls/Bears. For generation in memory, use the Python API.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+config = GenerationConfig(seed=42, horizon=1_000_000, timeframe_seconds=60, rng_engine="pcg64")
+candles = Generate(config)
+assert len(candles) == config.horizon
+```
+
+[Benchmark on two hosts](experiments.md#rng-benchmark) · [2.3 release draft](release-2-3.md)
+
+### Prompt for a coding agent
+
+> In a fresh directory, use the installed PriceGenerator 2.3 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
 
 ## Install PriceGenerator 2.2.1
 

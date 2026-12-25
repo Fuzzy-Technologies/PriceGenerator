@@ -6,42 +6,75 @@ title: "PriceGenerator 2.3 in pictures"
 description: "Preview candles in a terminal, export a million rows and inspect two fuzzy indicators on the same candle."
 permalink: /en/preview-2-3/
 ---
-# PriceGenerator 2.3 in pictures
+# From the terminal to the chart
 
-Preview the start of a long series before exporting it. Then inspect one candle in a shorter example. How unusual was trading activity? Which direction did prices move?
+[2.3 release draft](release-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
-**Development version.** Use a fresh CPython 3.13–3.15 environment in a [2.3 source checkout](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/develop). The commands below install from the checkout. The [2.2.1 quick start](quick-start.md) covers the stable package.
+Follow a real Linux xterm session with Sixel. Pause the video to read any screen or use the screenshots below. The tour compresses the waits during export.
 
-## Preview the first 48 candles
+<video controls playsinline preload="none" style="width:100%" poster="{{ '/docs/assets/preview-2-3/terminal-png.png' | relative_url }}" aria-label="PriceGenerator terminal walkthrough">
+  <source src="{{ '/docs/assets/preview-2-3/terminal-tour.mp4' | relative_url }}" type="video/mp4">
+</video>
+
+[MP4 · 21.6 s](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [GIF · 13 frames](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.gif)
+
+## 1. Start with one-minute candles
+
+In a clean [2.3 checkout with the engine selector](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. Save the following settings as `demo.json`.
+
+```json
+{"start":"2026-01-01T00:00:00Z","timeframe_seconds":60,"horizon":160}
+```
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
-python -m pricegenerator.workbench --preview png
+python -m pricegenerator.workbench --config demo.json --preview png
 ```
 
-Press **F2** after changing the seed or interval. The panel uses the native PNG exporter and keeps the image in memory. With **Seed** set to `0` and **Candles** to `150`, the chart shows the first 48 hourly candles and their volumes.
+![PNG price and volume preview in xterm](../../../assets/preview-2-3/terminal-png.png)
 
-![PNG preview of 48 out of 150 candles with price and volume in Linux xterm](../../../assets/preview-2-3/terminal-png.png)
+The default text view also works without Sixel. PNG mode falls back to text if the terminal lacks support, optional dependencies are missing or `NO_COLOR` is set.
 
-The default command, `python -m pricegenerator.workbench`, draws text candles. For text only, run `python -m pip install ".[terminal]"`. The PNG option also falls back to text when Sixel or its dependencies are unavailable, or when `NO_COLOR` is set.
+![The same 48 candles in text mode](../../../assets/preview-2-3/terminal-text.png)
 
-![The same seed and interval with text candles and a legend for up, down and flat bars](../../../assets/preview-2-3/terminal-text.png)
+## 2. Pick the model and engine
 
-**F1** opens the keyboard reference. **Esc** returns to the field you were editing. Use **Tab** to move between fields and **Ctrl+Q** to quit.
+Open the shortcuts with **F1** and return with **Esc**. Change **Seed** from 0 to 42, keep `regime_v3` and switch from Python to PCG64. **Tab** and **Shift+Tab** move between fields. Use **Enter** and the arrow keys to select a value.
 
-![Keyboard reference with preview, export and cancellation shortcuts](../../../assets/preview-2-3/terminal-help.png)
+![F1 keyboard reference](../../../assets/preview-2-3/terminal-help.png)
 
-## Export 1,000,001 candles
+![Model menu with regime_v2 and regime_v3](../../../assets/preview-2-3/terminal-model.png)
 
-In a writable directory, choose an unused output prefix. Set **Candles** to `1000001`, press **F2** and then **F3**. From 100,000 candles up, the first press asks for confirmation. **Esc** dismisses the prompt.
+![RNG engine menu with PCG64 highlighted](../../../assets/preview-2-3/terminal-engine.png)
 
-![Confirmation for 1,000,001 candles with the short PNG preview still visible](../../../assets/preview-2-3/terminal-confirmation.png)
+After an edit the preview is stale. Press **F2** to redraw the first 48 candles with the current settings.
 
-Press **F3** again to start. After two chunks the remaining time is estimated from observed throughput. In this run, 210,000 candles had been written when the estimate showed 23 seconds remaining. The whole export took 38.57 seconds on the test machine.
+![Fresh PCG64 preview with seed 42](../../../assets/preview-2-3/terminal-pcg.png)
 
-![Progress at 210,000 of 1,000,001 candles and an estimated 23 seconds remaining](../../../assets/preview-2-3/terminal-progress.png)
+## 3. Save and replay
 
-The default prefix produces `scenario.csv` and a replay manifest, `scenario.json`. For an interactive offline HTML chart, choose a scenario of up to 25,000 candles and press **F4**.
+In a writable directory with the prefix `scenario` free, press **F3**, then **F4**. Open `scenario.html` locally. HTML export supports up to 25,000 candles.
+
+![F3 confirmation for scenario.csv and scenario.json](../../../assets/preview-2-3/terminal-csv.png)
+
+![F4 confirmation for scenario.html](../../../assets/preview-2-3/terminal-html.png)
+
+## 4. Inspect a million-row export
+
+Choose an unused prefix such as `million`, set **Candles** to `1000001` and refresh with **F2**. From 100,000 candles, press **F3** twice to confirm. After two chunks the workbench estimates the time left. **Esc** requests cancellation. This run ended without publishing partial files.
+
+![Long run awaiting a second F3](../../../assets/preview-2-3/terminal-confirmation.png)
+
+![Rows written and time remaining](../../../assets/preview-2-3/terminal-progress.png)
+
+![Cancelled export with the form still available](../../../assets/preview-2-3/terminal-cancel.png)
+
+Quit with **Ctrl+Q** after the tour. In the same directory, reproduce the CSV using the manifest.
+
+```sh
+python -m pricegenerator replay scenario.json --output repeat.csv
+python -c "from pathlib import Path; assert Path('scenario.csv').read_bytes() == Path('repeat.csv').read_bytes()"
+```
 
 ## Compare two readings on one candle
 
