@@ -20,7 +20,7 @@ PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, u
 
 ## Try 2.3 in the terminal
 
-In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
+In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -53,7 +53,7 @@ candles = Generate(config)
 assert len(candles) == config.horizon
 ```
 
-[Benchmark on two hosts](experiments.md#rng-benchmark) · [2.3 release draft](release-2-3.md)
+[Linux and Windows benchmark](experiments.md#rng-benchmark) · [2.3 release draft](release-2-3.md)
 
 ### Prompt for a coding agent
 

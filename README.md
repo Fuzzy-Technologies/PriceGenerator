@@ -25,7 +25,7 @@ On hourly Bitstamp BTC/USD, all 16 fitted runs met the stated tolerances for ret
 
 ## Try the 2.3 workbench
 
-In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
+In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -38,7 +38,7 @@ python -m pricegenerator.workbench --preview png
 
 Python is the default for `regime_v2` and `regime_v3`. For PCG64 pass `--rng-engine pcg64` to `generate` or `monte-carlo`. Save `{"rng_engine":"pcg64"}` as `fast.json` and use `--config fast.json` in either command or the workbench. Explicit CLI flags override JSON. In Python set `GenerationConfig(rng_engine="pcg64")`. The same seed gives a different stream when you switch engines. Keep the manifest for replay.
 
-[Terminal tour](https://fuzzy-technologies.com/PriceGenerator/en/preview-2-3/) · [2.3 release draft](https://fuzzy-technologies.com/PriceGenerator/en/release-2-3/) · [Two-host benchmark](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark)
+[Terminal tour](https://fuzzy-technologies.com/PriceGenerator/en/preview-2-3/) · [2.3 release draft](https://fuzzy-technologies.com/PriceGenerator/en/release-2-3/) · [Linux and Windows benchmark](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark)
 
 **Prompt for a coding agent**
 

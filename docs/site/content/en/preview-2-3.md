@@ -20,7 +20,7 @@ Follow a real Linux xterm session with Sixel. Pause the video to read any screen
 
 ## 1. Start with one-minute candles
 
-In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. Save the following settings as `demo.json`.
+In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. Save the following settings as `demo.json`.
 
 ```json
 {"start":"2026-01-01T00:00:00Z","timeframe_seconds":60,"horizon":160}
@@ -82,6 +82,16 @@ python -m pricegenerator generate --config scenario.preset.json --output from-pr
 python -m pricegenerator replay scenario.json --output repeat.csv
 python -c "from pathlib import Path; assert Path('scenario.csv').read_bytes() == Path('repeat.csv').read_bytes() == Path('from-preset.csv').read_bytes()"
 ```
+
+## Windows Terminal
+
+[Windows Terminal 1.25 with Sixel](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/226#issuecomment-8129323045) shows the first 48 of 160 candles next to the form. These captures from `020b77fc` use the default start date of 1 January 2000, seed 42, one-minute intervals and PCG64. Resize the window and press **F2** to redraw.
+
+![Windows Terminal at 80×24 with the RNG selector and the PNG beside it](../../../assets/preview-2-3/windows-terminal-80x24.png)
+
+![Windows Terminal at 120×32 with more space for the same price and volume preview](../../../assets/preview-2-3/windows-terminal-120x32.png)
+
+Open the interactive HTML saved with **F4**. **If the volume bars look flat**, drag the right edge of the time slider to about 02:23 UTC (90% of this example). The candle at 02:38 UTC has a volume of 3,982,858 against a median of 2,112. Removing that spike from view reveals the smaller bars. For more overlays, run `python -m pricegenerator chart scenario.csv --output analysis.html --analysis --no-view` after **F3**.
 
 ## Compare two readings on one candle
 
