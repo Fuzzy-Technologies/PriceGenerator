@@ -25,7 +25,7 @@ def ReadOutput(process, output: Queue) -> None:
         output.put(error)
 
 
-def CheckSession(process, started: float) -> None:
+def CheckSession(process, started: float, *, fallback: bool) -> None:
     """Drive keyboard input, focus, repaint and clean exit against the terminal display."""
 
     from pyte import Screen, Stream
@@ -63,7 +63,12 @@ def CheckSession(process, started: float) -> None:
 
         raise RuntimeError(f"Timed out waiting for {markers}. Last screen:\n{display}")
 
-    ready = WaitFor("Preview ready", "> Seed", "F1 Help", "of first 48 candles", "up", "down", "flat")
+    compact = ("of first 48 candles", "█ up  ░ down  ─ flat")
+
+    if fallback:
+        compact += ("PNG disabled by NO_COLOR",)
+
+    ready = WaitFor("Preview ready", "> Seed", "F1 Help", *compact)
     print(f"Windows ConPTY 80x24 start to ready: {(ready - started) * 1000:.0f} ms", flush=True)
 
     process.write("\t\t")
@@ -79,7 +84,7 @@ def CheckSession(process, started: float) -> None:
 
     refresh = monotonic()
     process.write("\x1bOQ")
-    ready = WaitFor("Preview ready", "│ Preview", "> Interval (s)", "of first 48 candles")
+    ready = WaitFor("Preview ready", "│ Preview", "> Interval (s)", *compact)
     print(f"Windows ConPTY F2 to ready: {(ready - refresh) * 1000:.0f} ms", flush=True)
 
     screen.resize(32, 120)
@@ -87,7 +92,11 @@ def CheckSession(process, started: float) -> None:
     WaitFor("First 48 candles", "> Interval (s)")
     screen.resize(24, 80)
     process.setwinsize(24, 80)
-    WaitFor("of first 48 candles", "> Interval (s)")
+    WaitFor("> Interval (s)", *compact)
+
+    for label in ("Start (ISO)", "Model", "RNG engine", "Output prefix", "Preset JSON", "Seed"):
+        process.write("\t")
+        WaitFor(f"> {label}")
 
     process.write("\x11")
     deadline = monotonic() + TIMEOUT
@@ -105,24 +114,32 @@ def Main() -> None:
     if os.name != "nt":
         raise SystemExit("The native ConPTY smoke requires Windows.")
 
+    for preview in ("text", "png"):
+        print(f"Checking {preview} preview with NO_COLOR", flush=True)
+        RunSession(preview)
+
+    print("Passed native Windows ConPTY workbench smoke.")
+
+
+def RunSession(preview: str) -> None:
+    """Keep normal text and the requested PNG fallback in separate terminals."""
+
     from winpty import Backend, PtyProcess
 
     with TemporaryDirectory(prefix="pricegenerator-conpty-") as directory:
         started = monotonic()
         process = PtyProcess.spawn(
-            [sys.executable, "-I", "-m", "pricegenerator.workbench"], cwd=directory,
+            [sys.executable, "-I", "-m", "pricegenerator.workbench", "--preview", preview], cwd=directory,
             env={**os.environ, "NO_COLOR": "1", "TERM": "xterm-256color"}, dimensions=(24, 80),
             # pywinpty 3.1.2 treats numeric zero as an unspecified backend.
             backend=str(Backend.ConPTY),
         )
 
         try:
-            CheckSession(process, started)
+            CheckSession(process, started, fallback=preview == "png")
 
         finally:
             process.close(force=True)
-
-    print("Passed native Windows ConPTY workbench smoke.")
 
 
 if __name__ == "__main__":

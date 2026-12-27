@@ -41,8 +41,9 @@ _HELP = (
 )
 _FIELD_NAMES = {
     "seed": "Seed", "horizon": "Candles", "interval": "Interval (s)", "start": "Start (ISO)",
-    "model": "Model", "rng-engine": "RNG engine", "preset": "Preset JSON",
+    "model": "Model", "rng-engine": "RNG engine", "output": "Output prefix", "preset": "Preset JSON",
 }
+_SCENARIO_HEADING = "[Scenario]   Tab / Shift+Tab Edit fields"
 type _DraftState = tuple[str, str, str, str, str, str, int]
 
 
@@ -56,6 +57,20 @@ class Progress(Message):
         self.completed = completed
         self.total = total
         self.observed_at = monotonic()
+
+
+class WorkspaceScroll(VerticalScroll):
+    """Offer a keyboard stop when the workspace has content to scroll."""
+
+    def allow_focus(self) -> bool:
+        """Keep the scroll pane out of the field cycle when it fits."""
+
+        return super().allow_focus() and self.allow_vertical_scroll and self.max_scroll_y > 0
+
+    def on_resize(self) -> None:
+        """Redraw once Textual has measured the new workspace height."""
+
+        self.app._DrawPreview()
 
 
 class Workbench(App[None]):
@@ -98,12 +113,14 @@ class Workbench(App[None]):
     #panes.narrow > #preview, #panes.narrow > #png-preview { margin-left: 0; }
     #png-preview { align-horizontal: center; }
     #png-preview > #preview { width: auto; max-width: 100%; }
+    #preview.text-chart { text-wrap: nowrap; text-overflow: clip; }
     #preview-image { width: auto; height: auto; max-width: 100%; max-height: 18; }
     #status { height: 2; color: #e4e4e4; padding: 0 1; }
     #status.notice { color: #ffdf87; }
     #keys { height: auto; background: #101044; }
     #output-row, #preset-row { padding: 0 1; }
-    #output-label, #label-preset { color: #00f6ff; }
+    #label-output, #label-preset { color: #00f6ff; }
+    #label-output { width: 16; }
     """
 
     def __init__(self, config: GenerationConfig | None = None, *, preview: str = "text") -> None:
@@ -137,11 +154,11 @@ class Workbench(App[None]):
             yield Static(" PriceGenerator", id="brand", markup=False)
             yield Static("RESEARCH | OFFLINE | SYNTHETIC ", id="scope", markup=False)
 
-        yield Static("[Scenario]   Tab / Shift+Tab Edit fields", id="heading", markup=False)
+        yield Static(_SCENARIO_HEADING, id="heading", markup=False)
         yield Rule(line_style="solid")
 
         with Container(id="workspace"):
-            with VerticalScroll(id="body"):
+            with WorkspaceScroll(id="body"):
                 with Container(id="panes"):
                     with Vertical(id="scenario"):
                         yield Horizontal(
@@ -188,7 +205,7 @@ class Workbench(App[None]):
         yield Static("Ready", id="status", markup=False)
         yield Static(id="keys", markup=False)
         yield Horizontal(
-            Label("Output prefix>", id="output-label"), Input("scenario", id="output", compact=True),
+            Label("  Output prefix", id="label-output"), Input("scenario", id="output", compact=True),
             id="output-row", classes="field",
         )
         yield Horizontal(
@@ -207,7 +224,6 @@ class Workbench(App[None]):
         """Reflow the same widgets without losing focus or draft values."""
 
         self.query_one("#panes", Container).set_class(event.size.width < 72, "narrow")
-        self._DrawPreview(event.size.width, event.size.height)
         self._DrawKeys(event.size.width)
 
         if self.query_one("#help", VerticalScroll).display:
@@ -215,6 +231,13 @@ class Workbench(App[None]):
 
     def on_descendant_focus(self, event: events.DescendantFocus) -> None:
         """Expose focus in text independently of the console's color and cursor."""
+
+        if not self.query_one("#help", VerticalScroll).display:
+            heading = self.query_one("#heading", Static)
+            heading.update(
+                "[Scenario]   > Scroll workspace ↑ / ↓" if event.widget.id == "body" else _SCENARIO_HEADING,
+                layout=False,
+            )
 
         for field, name in _FIELD_NAMES.items():
             label = self.query_one(f"#label-{field}", Label)
@@ -266,7 +289,7 @@ class Workbench(App[None]):
             heading.update("[Commands]   ↑ / ↓ Scroll reference   Esc Back")
 
         else:
-            heading.update("[Scenario]   Tab / Shift+Tab Edit fields")
+            heading.update(_SCENARIO_HEADING)
 
         self.query_one("#body", VerticalScroll).display = not show
         help_view.display = show
@@ -315,12 +338,18 @@ class Workbench(App[None]):
         except OverflowError as error:
             raise ValueError("Scenario values exceed the supported range") from error
 
-    def _DrawPreview(self, columns: int, rows: int) -> None:
+    def _DrawPreview(self) -> None:
         """Repaint the bounded preview for the actual terminal geometry."""
+
+        body = self.query_one("#body", WorkspaceScroll)
+
+        if body.has_focus:
+            self.call_after_refresh(self._MoveFocusIfWorkspaceFits)
 
         if self._preview is None or self._preview_draft is None:
             return
 
+        columns, rows = self.size
         width = columns - 10 if columns < 72 else columns - 50
         height = min(18, max(rows - 12, 5))
         freshness = "Preview" if self._preview_draft == self._Draft() else "Stale preview · F2 to refresh"
@@ -332,6 +361,7 @@ class Workbench(App[None]):
             image.display = image.image is not None
 
             if image.display:
+                preview.remove_class("text-chart")
                 # The available height can limit the raster before the panel width does.
                 image.styles.max_width = image.get_content_width(Size(max(1, width), height), self.size)
                 count = len(self._preview)
@@ -341,19 +371,33 @@ class Workbench(App[None]):
 
                 return
 
+        if columns >= 72 and body.size.height:
+            frame = preview if self._image_widget is None else self.query_one("#png-preview", Vertical)
+            # The plot shares its pane with the title, candle count, legend and frame.
+            height = min(height, max(body.size.height - frame.styles.gutter.height - 3, 5))
+
+        preview.add_class("text-chart")
         chart = DrawCandles(self._preview, width, height - bool(self._png_notice))
 
         if self._png_notice:
             chart = f"{self._png_notice}\n{chart}"
 
-        painted = Text(f"{freshness}\n{chart}", no_wrap=True, overflow="crop")
+        painted = Text(f"{freshness}\n{chart}")
         painted.stylize("bold #00f6ff", 0, len(freshness))
 
-        for body in re.finditer(r"█+|░+", chart):
-            color = "#a2ff85" if body.group().startswith("█") else "#bdaaff"
-            painted.stylize(color, body.start() + len(freshness) + 1, body.end() + len(freshness) + 1)
+        for match in re.finditer(r"█+|░+", chart):
+            color = "#a2ff85" if match.group().startswith("█") else "#bdaaff"
+            painted.stylize(color, match.start() + len(freshness) + 1, match.end() + len(freshness) + 1)
 
         preview.update(painted)
+
+    def _MoveFocusIfWorkspaceFits(self) -> None:
+        """Return to a form field when a reflow removes the active scroll stop."""
+
+        body = self.query_one("#body", WorkspaceScroll)
+
+        if body.has_focus and not body.allow_focus():
+            self.query_one("#seed", Input).focus()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         """Keep preview provenance and long-run confirmation tied to the draft."""
@@ -377,7 +421,7 @@ class Workbench(App[None]):
             self._ShowStatus("Preview ready" if self._preview_draft == self._Draft() else "Draft changed · F2 to refresh")
 
         if scenario:
-            self._DrawPreview(*self.size)
+            self._DrawPreview()
 
     def action_preview(self) -> None:
         """Run the requested preview or replace the single queued draft."""
@@ -491,7 +535,7 @@ class Workbench(App[None]):
             self.query_one("#model", Select).value = config.model
             self.query_one("#rng-engine", Select).value = config.rng_engine
 
-        self._DrawPreview(*self.size)
+        self._DrawPreview()
         self._ShowStatus("Preset opened · F2 to refresh")
 
     def _RequestExport(self, *, html: bool) -> None:
@@ -573,7 +617,7 @@ class Workbench(App[None]):
                     self.query_one("#preview-image", self._image_widget).image = png
                     self._png_notice = "PNG rendering failed" if png is None else ""
 
-                self._DrawPreview(*self.size)
+                self._DrawPreview()
 
             if self._preview_status_active and self._export_worker is None and self._pending_confirmation is None:
                 if self._requested_draft != self._Draft():

@@ -48,6 +48,12 @@ async def _WaitFor(pilot, observed, *, seconds: float = 10):
     return result
 
 
+def _VisibleScreen(app) -> tuple[str, ...]:
+    """Read the composited terminal rows after layout and clipping."""
+
+    return tuple(strip.text for strip in app.screen._compositor.render_strips())
+
+
 def test_PreviewIsOneBoundedPrefix() -> None:
     """Compare the preview to the exact beginning of an ordinary full scenario."""
 
@@ -499,12 +505,81 @@ def test_PNGPreviewFallback(monkeypatch) -> None:
     async def Interact() -> None:
         """Check the text preview in the actual workbench."""
 
-        app = Workbench(preview="png")
+        app = Workbench(GenerationConfig(seed=42, horizon=160, timeframe_seconds=60, rng_engine="pcg64"), preview="png")
 
         async with app.run_test(size=(80, 24)) as pilot:
             preview = app.query_one("#preview", Static)
-            await _WaitFor(pilot, lambda: "PNG disabled by NO_COLOR" in preview.render().plain)
-            assert "candles" in preview.render().plain, "the fallback omitted the text chart"
+            status = app.query_one("#status", Static)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+
+            for columns, rows in ((80, 24), (120, 32), (80, 24)):
+                await pilot.resize_terminal(columns, rows)
+                await pilot.press("f2")
+                await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+                screen = "\n".join(_VisibleScreen(app))
+                bottom_plot = preview.render().plain.splitlines()[-2].rstrip()
+                assert "PNG disabled by NO_COLOR" in screen, "the fallback notice was not visible"
+                assert "candles" in screen, "the fallback omitted the text chart"
+                assert bottom_plot in screen, "the bottom plot row was clipped"
+                assert "█ up  ░ down  ─ flat" in screen, "the chart legend was clipped"
+
+    asyncio.run(Interact())
+
+
+@TERMINAL
+def test_ScrollPaneFocusRequiresOverflow(monkeypatch) -> None:
+    """Wrap directly between marked fields and keep keyboard scrolling on narrow screens."""
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench.app import Workbench
+
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    async def Interact() -> None:
+        """Exercise actual Tab and scroll bindings as the workspace reflows."""
+
+        app = Workbench(preview="png")
+
+        async with app.run_test(size=(120, 32)) as pilot:
+            status = app.query_one("#status", Static)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+
+            for columns, rows in ((120, 32), (80, 24)):
+                await pilot.resize_terminal(columns, rows)
+                await pilot.press("shift+tab")
+                assert app.focused.id == "preset", "reverse Tab stopped between Seed and Preset JSON"
+                assert "> Preset JSON" in "\n".join(_VisibleScreen(app)), "the preset focus marker was invisible"
+                await pilot.press("tab")
+                assert app.focused.id == "seed", "Tab stopped between Preset JSON and Seed"
+                assert "> Seed" in "\n".join(_VisibleScreen(app)), "the seed focus marker was invisible"
+
+            await pilot.press("shift+tab", "shift+tab")
+            assert app.focused.id == "output", "reverse Tab skipped the output prefix"
+            assert "> Output prefix " in "\n".join(_VisibleScreen(app)), "the output focus marker was invisible"
+            await pilot.press("tab", "tab")
+            assert "> Output prefix" not in "\n".join(_VisibleScreen(app)), "the output marker persisted after leaving the field"
+            await pilot.resize_terminal(60, 24)
+            await pilot.press("shift+tab")
+            assert app.focused.id == "body", "the overflowing workspace lost keyboard scrolling"
+            assert "> Scroll workspace" in "\n".join(_VisibleScreen(app)), "the scroll focus marker was invisible"
+            await pilot.press("end")
+            await _WaitFor(pilot, lambda: any("█ up  ░ down  ─ flat" in row for row in _VisibleScreen(app)))
+            await pilot.press("f1", "escape")
+            assert app.focused.id == "body", "help did not restore focus to the scroll pane"
+            await pilot.resize_terminal(80, 24)
+            await _WaitFor(pilot, lambda: app.focused.id == "seed")
+            await pilot.press("shift+tab")
+            assert app.focused.id == "preset", "the scroll stop remained after widening the terminal"
+            await pilot.resize_terminal(60, 24)
+            await pilot.press("tab")
+            assert app.focused.id == "body", "the scroll stop was missing before opening help"
+            await pilot.press("f1")
+            assert app.focused.id == "help", "F1 did not move focus into the command reference"
+            await pilot.resize_terminal(80, 24)
+            await pilot.press("escape")
+            assert app.focused.id == "seed", "help restored focus to a scroll pane that now fits"
+            assert "> Seed" in "\n".join(_VisibleScreen(app)), "the restored field focus was invisible"
 
     asyncio.run(Interact())
 
