@@ -20,7 +20,7 @@ PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, u
 
 ## Try 2.3 in the terminal
 
-In a clean [2.3 checkout with the engine selector](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
+In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -28,6 +28,8 @@ python -m pricegenerator.workbench --preview png
 ```
 
 **Tab** to **RNG engine**, choose `pcg64` with **Enter** and the arrow keys, then press **F2**. **F3** saves CSV and a replay manifest. **F4** writes the offline chart. **F1** shows shortcuts and **Ctrl+Q** exits.
+
+**F5** saves your settings in `scenario.preset.json`. Change the seed, then press **F6** and **F2** to restore the preset and redraw the chart. You can also pass the preset to `generate --config`.
 
 [Terminal tour · MP4 & GIF](preview-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 

@@ -10,7 +10,7 @@ permalink: /en/preview-2-3/
 
 [2.3 release draft](release-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
-Follow a real Linux xterm session with Sixel. Pause the video to read any screen or use the screenshots below. The tour compresses the waits during export.
+Follow a real Linux xterm session with Sixel. Pause the video to read any screen or use the screenshots below. The tour compresses the waits during export. The video and GIF were recorded before the preset controls were added. Step 3 shows the new controls.
 
 <video controls playsinline preload="none" style="width:100%" poster="{{ '/docs/assets/preview-2-3/terminal-png.png' | relative_url }}" aria-label="PriceGenerator terminal walkthrough">
   <source src="{{ '/docs/assets/preview-2-3/terminal-tour.mp4' | relative_url }}" type="video/mp4">
@@ -20,7 +20,7 @@ Follow a real Linux xterm session with Sixel. Pause the video to read any screen
 
 ## 1. Start with one-minute candles
 
-In a clean [2.3 checkout with the engine selector](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. Save the following settings as `demo.json`.
+In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. Save the following settings as `demo.json`.
 
 ```json
 {"start":"2026-01-01T00:00:00Z","timeframe_seconds":60,"horizon":160}
@@ -51,9 +51,15 @@ After an edit the preview is stale. Press **F2** to redraw the first 48 candles 
 
 ![Fresh PCG64 preview with seed 42](../../../assets/preview-2-3/terminal-pcg.png)
 
-## 3. Save and replay
+## 3. Save a preset and export the result
 
-In a writable directory with the prefix `scenario` free, press **F3**, then **F4**. Open `scenario.html` locally. HTML export supports up to 25,000 candles.
+Leave **Preset JSON** at `scenario.preset.json` in a writable directory. Press **F5**. The preset stores every generation setting, including the engine and fields outside the form. If the file exists, choose another name and use it in the command below.
+
+![F5 saves the PCG64 settings to scenario.preset.json in text mode](../../../assets/preview-2-3/terminal-preset.png)
+
+Change **Seed** to 43. Press **F6** to reload the preset and check that 42 returns. Press **F2** to refresh the preview.
+
+With the output prefix `scenario` free, press **F3** for `scenario.csv` and the replay manifest `scenario.json`. Press **F4** and open `scenario.html` locally. HTML export supports up to 25,000 candles.
 
 ![F3 confirmation for scenario.csv and scenario.json](../../../assets/preview-2-3/terminal-csv.png)
 
@@ -69,11 +75,12 @@ Choose an unused prefix such as `million`, set **Candles** to `1000001` and refr
 
 ![Cancelled export with the form still available](../../../assets/preview-2-3/terminal-cancel.png)
 
-Quit with **Ctrl+Q** after the tour. In the same directory, reproduce the CSV using the manifest.
+Quit with **Ctrl+Q**. In the same directory, generate a fresh CSV from the editable preset and replay the recorded run from its manifest. Check that all three files match byte for byte.
 
 ```sh
+python -m pricegenerator generate --config scenario.preset.json --output from-preset.csv
 python -m pricegenerator replay scenario.json --output repeat.csv
-python -c "from pathlib import Path; assert Path('scenario.csv').read_bytes() == Path('repeat.csv').read_bytes()"
+python -c "from pathlib import Path; assert Path('scenario.csv').read_bytes() == Path('repeat.csv').read_bytes() == Path('from-preset.csv').read_bytes()"
 ```
 
 ## Compare two readings on one candle
