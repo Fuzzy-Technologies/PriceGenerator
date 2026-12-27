@@ -16,6 +16,15 @@ The header is `datetime,open,high,low,close,volume`. Timestamps are unique, incr
 
 The default model generates integer activity counts. An imported quantity keeps its source unit and can be fractional. To write generated counts in exactly the same textual format as the CLI, use `WriteCSV(candles, "candles.csv", volume_as_count=True)`.
 
+Use `ReadCSVChunks` to read large files a batch at a time. This example requires consecutive hourly candles, including at the boundary between batches. Iterate to the end to validate the whole file.
+
+```python
+from pricegenerator.csv_streaming import ReadCSVChunks
+
+for candles in ReadCSVChunks("hourly.csv", timeframe_seconds=3600, allow_gaps=False):
+    print(len(candles))
+```
+
 ## Charts and indicators
 {: #charts }
 
