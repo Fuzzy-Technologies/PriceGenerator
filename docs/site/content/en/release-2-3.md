@@ -20,7 +20,7 @@ Try a market scenario on 48 candles before committing to a million. Change the s
 
 ## Start in the terminal
 
-Use a clean virtual environment at the root of the [2.3 checkout used for the demo](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9). This draft shows changes under review, including the engine selector and legacy replay checks. For Python 3.10–3.12 keep 2.2.1.
+Use a clean virtual environment at the root of the [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc). For Python 3.10–3.12 keep 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -28,6 +28,10 @@ python -m pricegenerator.workbench --preview png
 ```
 
 **Tab** to **RNG engine**, choose `pcg64` with **Enter** and the arrow keys, then press **F2**. **F3** saves CSV and a replay manifest. **F4** writes the offline chart. **F1** shows shortcuts and **Ctrl+Q** exits.
+
+**F5** saves your settings in `scenario.preset.json`. Change the seed, then press **F6** and **F2** to restore the preset and redraw the chart. You can also pass the preset to `generate --config`. Use a new filename for each variation. The replay manifest from **F3** records the result for verification.
+
+![F5 saves the PCG64 settings to scenario.preset.json in text mode](../../../assets/preview-2-3/terminal-preset.png)
 
 The optional PNG preview uses Sixel. The normal text view works without graphics. Long CSV runs ask for confirmation, show progress and an ETA, and accept **Esc** to cancel. Export up to 25,000 candles to HTML.
 
@@ -59,7 +63,7 @@ candles = Generate(config)
 assert len(candles) == config.horizon
 ```
 
-### Reading and writing large files · under review
+### Reading and writing large files
 
 [Chunked reading](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/238) validates rows across chunk boundaries, including duplicates. A Linux run on one million rows with fractional volume used **85 MiB** peak RSS with 10,000-row chunks versus **671 MiB** with ReadCSV. Consume the frames as they arrive to keep this benefit. [CSV and fingerprint changes](https://github.com/Fuzzy-Technologies/PriceGenerator/pull/246) shortened a separate 100,000-row PCG64 export with a manifest from 1.309 to 0.785 s for integer volume, a seven-run median. Both comparisons use the previous development code. The million-row table above uses 2.2.1 as its baseline.
 

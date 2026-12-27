@@ -25,7 +25,7 @@ On hourly Bitstamp BTC/USD, all 16 fitted runs met the stated tolerances for ret
 
 ## Try the 2.3 workbench
 
-In a clean [2.3 checkout with the engine selector](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
+In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -33,6 +33,8 @@ python -m pricegenerator.workbench --preview png
 ```
 
 **Tab** to **RNG engine**, choose `pcg64` with **Enter** and the arrow keys, then press **F2**. **F3** saves CSV and a replay manifest. **F4** writes the offline chart. **F1** shows shortcuts and **Ctrl+Q** exits.
+
+**F5** saves your settings in `scenario.preset.json`. Change the seed, then press **F6** and **F2** to restore the preset and redraw the chart. You can also pass the preset to `generate --config`.
 
 Python is the default for `regime_v2` and `regime_v3`. For PCG64 pass `--rng-engine pcg64` to `generate` or `monte-carlo`. Save `{"rng_engine":"pcg64"}` as `fast.json` and use `--config fast.json` in either command or the workbench. Explicit CLI flags override JSON. In Python set `GenerationConfig(rng_engine="pcg64")`. The same seed gives a different stream when you switch engines. Keep the manifest for replay.
 

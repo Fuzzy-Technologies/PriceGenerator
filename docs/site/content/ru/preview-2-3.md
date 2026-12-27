@@ -10,7 +10,7 @@ permalink: /ru/preview-2-3/
 
 [Черновик релиза 2.3](release-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
-Запись сделана в Linux xterm с поддержкой Sixel. Поставьте видео на паузу для чтения или пролистайте снимки ниже. Ожидание при экспорте сокращено.
+Запись сделана в Linux xterm с поддержкой Sixel. Поставьте видео на паузу для чтения или пролистайте снимки ниже. Ожидание при экспорте сокращено. Видео и GIF сняты до появления пресетов. Новые клавиши показаны на шаге 3.
 
 <video controls playsinline preload="none" style="width:100%" poster="{{ '/docs/assets/preview-2-3/terminal-png.png' | relative_url }}" aria-label="Демонстрация терминала PriceGenerator">
   <source src="{{ '/docs/assets/preview-2-3/terminal-tour.mp4' | relative_url }}" type="video/mp4">
@@ -20,7 +20,7 @@ permalink: /ru/preview-2-3/
 
 ## 1. Откройте минутные свечи
 
-В [рабочей копии 2.3 с выбором движка](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Сохраните параметры в `demo.json`.
+В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Сохраните параметры в `demo.json`.
 
 ```json
 {"start":"2026-01-01T00:00:00Z","timeframe_seconds":60,"horizon":160}
@@ -51,9 +51,15 @@ python -m pricegenerator.workbench --config demo.json --preview png
 
 ![Обновлённый график PCG64 при seed 42](../../../assets/preview-2-3/terminal-pcg.png)
 
-## 3. Сохраните и повторите
+## 3. Сохраните настройки и выгрузите результат
 
-Выберите каталог с правом записи и свободным префиксом `scenario`. Нажмите **F3**, затем **F4**. Откройте `scenario.html` локально. Для HTML доступно до 25 000 свечей.
+В каталоге с правом записи оставьте в поле **Preset JSON** имя `scenario.preset.json`. Нажмите **F5**. В пресет попадут все настройки генерации, включая движок и параметры, которых нет в форме. Если файл уже есть, выберите другое имя и укажите его в команде ниже.
+
+![В текстовом режиме F5 сохраняет параметры PCG64 в scenario.preset.json](../../../assets/preview-2-3/terminal-preset.png)
+
+Измените **Seed** на 43. Нажмите **F6** и проверьте, что вернулось значение 42. Обновите график клавишей **F2**.
+
+Убедитесь, что префикс `scenario` свободен. Нажмите **F3** для записи `scenario.csv` и манифеста `scenario.json`. Нажмите **F4** и откройте `scenario.html` локально. Для HTML доступно до 25 000 свечей.
 
 ![Подтверждение записи scenario.csv и scenario.json](../../../assets/preview-2-3/terminal-csv.png)
 
@@ -69,11 +75,12 @@ python -m pricegenerator.workbench --config demo.json --preview png
 
 ![После отмены можно вернуться к настройкам](../../../assets/preview-2-3/terminal-cancel.png)
 
-После демонстрации выйдите по **Ctrl+Q**. В том же каталоге воспроизведите CSV по манифесту.
+Выйдите по **Ctrl+Q**. В том же каталоге заново сгенерируйте ряд по пресету и повторите записанный прогон по манифесту. Сравните все три CSV побайтно.
 
 ```sh
+python -m pricegenerator generate --config scenario.preset.json --output from-preset.csv
 python -m pricegenerator replay scenario.json --output repeat.csv
-python -c "from pathlib import Path; assert Path('scenario.csv').read_bytes() == Path('repeat.csv').read_bytes()"
+python -c "from pathlib import Path; assert Path('scenario.csv').read_bytes() == Path('repeat.csv').read_bytes() == Path('from-preset.csv').read_bytes()"
 ```
 
 ## Сравните два показателя на одной свече

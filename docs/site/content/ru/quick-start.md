@@ -16,7 +16,7 @@ redirect_from:
 
 ## Попробуйте 2.3 в терминале
 
-В [рабочей копии 2.3 с выбором движка](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/635df321e43da206af21339f6a13c4ba2a9c64a9) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
+В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -24,6 +24,8 @@ python -m pricegenerator.workbench --preview png
 ```
 
 Клавишей **Tab** перейдите в **RNG engine**, выберите `pcg64` стрелками и **Enter**. Нажмите **F2** для предпросмотра, **F3** для записи CSV и манифеста, **F4** для интерактивного HTML. **F1** открывает справку, **Ctrl+Q** завершает работу.
+
+**F5** сохраняет настройки в `scenario.preset.json`. Измените seed, затем нажмите **F6** и **F2**, чтобы вернуть настройки и обновить график. Этот же файл можно передать команде `generate --config`.
 
 [Демо терминала · MP4 & GIF](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
