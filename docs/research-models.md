@@ -118,6 +118,12 @@ Both functions return the same canonical OHLCV DataFrame shape as `Generate`.
 They have independent immutable configurations and serializable replay
 manifests. They are separate from the default `regime_v3` count model.
 
+Replay accepts schema version 1 manifests for `bootstrap_v1` and `scripted_v1`
+from the running library version and from PriceGenerator 2.2.1. The Python
+functions require matching runtime metadata. The CLI's
+`replay --allow-environment-change` verifies portability and still requires the
+exact output fingerprint and, for bootstrap, the original source fingerprint.
+
 The seeded empirical model samples source price gap, candle body, upper/lower
 relative wick geometry and volume **jointly**. Blocks preserve their source
 order without wrapping. The first reference row is excluded because its

@@ -15,6 +15,7 @@ from pricegenerator.scenario import Environment, Fingerprint
 
 
 _BOOTSTRAP_SOURCE_SEMANTICS = "regular timestamps; first source row excluded; joint gap/body/wicks/volume; non-circular blocks"
+_V1_REPLAY_LIBRARY_VERSIONS = (__version__, "2.2.1")
 
 
 def _ConfigFields(values: Mapping, config_type: type) -> dict:
@@ -374,7 +375,7 @@ def _BootstrapManifest(reference, config, fingerprint):
 
 
 def ReplayBootstrap(manifest: Mapping, reference: pd.DataFrame) -> pd.DataFrame:
-    """Replay against the identical explicit reference, rejecting version drift."""
+    """Replay a supported manifest against the identical explicit reference."""
 
     manifest = _CheckManifest(manifest, "bootstrap_v1", "numpy.PCG64")
 
@@ -410,9 +411,8 @@ def _ScriptedManifest(config, fingerprint):
 def _CheckManifest(manifest: Mapping, model: str, rng: str, *, strict_environment: bool = True) -> dict:
     """Reject incompatible scenario identities before executing a model."""
 
-    expected = {"manifest_version": 1, "model": model, "model_version": 1, "rng": rng, "library_version": __version__,
-                "environment": Environment()}
-    required = set(expected) | {"config", "output_fingerprint"}
+    expected = {"manifest_version": 1, "model": model, "model_version": 1, "rng": rng, "environment": Environment()}
+    required = set(expected) | {"config", "library_version", "output_fingerprint"}
 
     if model == "bootstrap_v1":
         expected["source_semantics"] = _BOOTSTRAP_SOURCE_SEMANTICS
@@ -426,6 +426,9 @@ def _CheckManifest(manifest: Mapping, model: str, rng: str, *, strict_environmen
 
     except (TypeError, ValueError, OverflowError) as error:
         raise ValueError("Scenario manifest requires finite standard-JSON values") from error
+
+    if payload["library_version"] not in _V1_REPLAY_LIBRARY_VERSIONS:
+        raise ValueError("Unsupported scenario manifest library_version")
 
     environment = payload["environment"]
 

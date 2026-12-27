@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-from api_reference import LOCALES, ROOT, VERSION
+from api_reference import LOCALES, PREVIEW_CATALOG, ROOT, STABLE_CATALOG, VERSION, PreviewRevision, PreviewRoot
 
 
 ORIGIN = "https://fuzzy-technologies.com"
@@ -68,7 +68,7 @@ class Page(HTMLParser):
             self._active_text[-1] += data
 
 
-def CheckSite(site: Path) -> None:
+def CheckSite(site: Path, preview_source: Path | None = None) -> None:
     """Check all locale surfaces and resolve every link and fragment on each reference page."""
     cache = {}
 
@@ -80,25 +80,37 @@ def CheckSite(site: Path) -> None:
             cache[route] = Page(path)
         return cache[route]
 
-    default_api = f"{ORIGIN}{BASE}/api/{VERSION}/en/"
+    route_root = f"/api/{VERSION}/"
+    revision = ""
 
-    for alias in ("/api/", "/api/latest/", f"/api/{VERSION}/"):
-        assert Read(BASE + alias).canonical == default_api, alias
+    if preview_source is None:
+        catalog = json.loads((ROOT / STABLE_CATALOG).read_text(encoding="utf-8"))
+        default_api = f"{ORIGIN}{BASE}{route_root}en/"
 
-    catalog = json.loads((ROOT / "_data/api_2_2_1.json").read_text(encoding="utf-8"))
+        for alias in ("/api/", "/api/latest/", route_root):
+            assert Read(BASE + alias).canonical == default_api, alias
+
+    else:
+        catalog = json.loads((preview_source / PREVIEW_CATALOG).read_text(encoding="utf-8"))
+        route_root = PreviewRoot(catalog["version"])
+        revision = PreviewRevision()
+
     seen_links = set()
     pages = 0
     for language in LOCALES:
-        root = f"{BASE}/api/{VERSION}/{language.lower()}/"
+        root = f"{BASE}{route_root}{language.lower()}/"
         for topic in ["", *catalog["topics"]]:
             suffix = topic + "/" if topic else ""
             route = root + suffix
             page = Read(route)
             assert page.canonical == ORIGIN + route and page.language == language, route
-            switches = {lang: f"{BASE}/api/{VERSION}/{lang.lower()}/{suffix}" for lang in LOCALES}
+            switches = {lang: f"{BASE}{route_root}{lang.lower()}/{suffix}" for lang in LOCALES}
             assert page.locales == switches, route
             assert page.alternates == {lang: ORIGIN + path for lang, path in switches.items()}, route
-            assert Read(route.replace(f"/api/{VERSION}/", "/api/latest/")).canonical == ORIGIN + route, route
+
+            if not revision:
+                assert Read(route.replace(route_root, "/api/latest/")).canonical == ORIGIN + route, route
+
             assert not [key for key, count in page.ids.items() if count > 1], route
             expected_summaries = sum(1 + len(m["entries"]) for m in catalog["modules"].values() if m["topic"] == topic)
             assert len(page.descriptions) == expected_summaries, route
@@ -110,6 +122,13 @@ def CheckSite(site: Path) -> None:
                     keys = [entry["key"] for entry in module["entries"]]
                     keys.extend(mod + "." + const["name"] for const in module["constants"])
                     assert all(key in page.ids for key in keys), f"Missing declaration in {route} ({mod})"
+
+                    if revision:
+                        source = f"https://github.com/Fuzzy-Technologies/PriceGenerator/blob/{revision}/pricegenerator/{module['file']}"
+                        declarations = (*module["entries"], *module["constants"])
+                        assert all(f"{source}#L{entry['line']}" in page.links for entry in declarations), (
+                            f"Missing draft source links in {route} ({mod})"
+                        )
             for link in page.links:
                 target = urlsplit(urljoin(ORIGIN + route, link))
                 if target.netloc == "fuzzy-technologies.com" and target.path.startswith(BASE + "/"):
@@ -126,4 +145,9 @@ def CheckSite(site: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path, help="Jekyll destination directory")
-    CheckSite(parser.parse_args().site)
+    parser.add_argument("--preview", type=Path, help="Also verify the draft from this staged Jekyll source")
+    options = parser.parse_args()
+    CheckSite(options.site)
+
+    if options.preview is not None:
+        CheckSite(options.site, options.preview)
