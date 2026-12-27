@@ -1,6 +1,7 @@
 """Exercise optional terminal scenarios, file safety and installed CLI parity."""
 
 import asyncio
+from dataclasses import replace
 from importlib.util import find_spec
 import json
 import os
@@ -196,10 +197,12 @@ def test_PreviewRetainsTheLatestRequest(monkeypatch, request_preview) -> None:
 
 
 @TERMINAL
-def test_KeyboardResizeExportAndReplay(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("rng_engine", ["python", "pcg64"])
+@pytest.mark.parametrize("model", ["regime_v2", "regime_v3"])
+def test_KeyboardResizeExportAndReplay(tmp_path, monkeypatch, rng_engine, model) -> None:
     """Drive the same keyboard actions used in a terminal and compare actual exported data."""
 
-    from textual.widgets import Input, Static
+    from textual.widgets import Input, Label, Select, Static
 
     from pricegenerator.workbench.app import Workbench
 
@@ -209,7 +212,7 @@ def test_KeyboardResizeExportAndReplay(tmp_path, monkeypatch) -> None:
     async def Interact() -> None:
         """Edit the draft, retain focus during resize and export its reproducible outputs."""
 
-        app = Workbench()
+        app = Workbench(GenerationConfig(model=model))
 
         async with app.run_test(size=(80, 24)) as pilot:
             status = app.query_one("#status", Static)
@@ -230,10 +233,37 @@ def test_KeyboardResizeExportAndReplay(tmp_path, monkeypatch) -> None:
             await pilot.press("f2")
             await _WaitFor(pilot, lambda: "Preview ready" in status.render().plain)
             assert preview.render().plain != original, "F2 did not generate the edited seed"
+            await pilot.press("tab", "end", "tab", "tab")
+            start = app.query_one("#start", Input)
+            assert start.render_line(0).text.rstrip() == start.value, "the start timestamp lost its first character after leaving the field"
+            engine = app.query_one("#rng-engine", Select)
+            assert app.focused is engine and engine.value == "python", "the default random engine is missing or out of tab order"
+            engine_label = app.query_one("#label-rng-engine", Label)
+            assert engine_label.render().plain == "> RNG engine", "the engine field lacks a text focus marker"
+            assert engine.region.x > engine_label.region.x + len(engine_label.render().plain), "the label and selected value run together"
+            await pilot.press("tab", "shift+tab")
+            assert app.focused is engine, "reverse navigation did not restore the random engine field"
+            await pilot.press("f1")
+            assert "random engine (python / pcg64)" in app.query_one("#help-copy", Static).render().plain, "help omitted the engine choices"
+            await pilot.press("escape")
+            assert app.focused is engine, "help did not restore focus to the engine field"
+
+            if rng_engine == "pcg64":
+                await pilot.press("enter", "down", "enter")
+                assert engine.value == "pcg64", "keyboard selection did not choose PCG64"
+                assert "Stale preview" in preview.render().plain, "changing only the engine did not mark the preview stale"
+                await pilot.press("f2")
+                await _WaitFor(pilot, lambda: "Preview ready" in status.render().plain)
+
+            config = GenerationConfig(seed=42, timeframe_seconds=60, rng_engine=rng_engine, model=model)
+            assert app._preview.equals(Generate(config).head(session.PREVIEW_CANDLES)), "F2 preview used a different engine or draft"
             await pilot.resize_terminal(120, 32)
             assert "First 48 candles" in preview.render().plain, "resize did not use wider chart geometry"
+            assert app.focused is engine and engine.value == rng_engine, "widening lost engine focus or selection"
+            assert start.render_line(0).text.rstrip() == start.value, "widening clipped the start timestamp"
             await pilot.resize_terminal(80, 24)
-            assert app.focused.id == "interval", "resize moved keyboard focus"
+            assert app.focused is engine and engine.value == rng_engine, "shrinking lost engine focus or selection"
+            assert start.render_line(0).text.rstrip() == start.value, "shrinking clipped the start timestamp"
             assert app.query_one("#interval", Input).value == "60", "resize replaced the interval draft"
             await pilot.press("f3")
             await _WaitFor(pilot, lambda: "Saved scenario.csv, scenario.json" in status.render().plain)
@@ -241,22 +271,64 @@ def test_KeyboardResizeExportAndReplay(tmp_path, monkeypatch) -> None:
             await _WaitFor(pilot, lambda: "Saved scenario.html" in status.render().plain)
             await pilot.press("f3")
             assert "already exists" in status.render().plain, "export failed to explain an existing output"
-            await pilot.press("end", "ctrl+u", "0", "f2")
+            await pilot.press("shift+tab", "shift+tab", "shift+tab", "end", "ctrl+u", "0", "f2")
             assert "Invalid scenario" in status.render().plain, "invalid interval did not explain the validation failure"
             await pilot.press("f4")
             assert "Export blocked" in status.render().plain, "invalid interval reached the exporter"
             await pilot.press("ctrl+q")
 
     asyncio.run(Interact())
-    _CLI(tmp_path, "generate", "--seed", "42", "--timeframe-seconds", "60", "--output", "cli.csv", "--manifest", "cli.json")
+    _CLI(tmp_path, "generate", "--seed", "42", "--timeframe-seconds", "60", "--rng-engine", rng_engine, "--model", model,
+         "--output", "cli.csv", "--manifest", "cli.json")
     _CLI(tmp_path, "replay", "scenario.json", "--output", "replay.csv")
-    exported = (tmp_path / "scenario.json").read_bytes()
-    assert json.loads(exported) == json.loads((tmp_path / "cli.json").read_bytes()), "manifest or scenario identity differs from CLI"
+    manifest = json.loads((tmp_path / "scenario.json").read_bytes())
+    assert manifest["configuration"]["rng_engine"] == rng_engine, "manifest did not record the selected engine"
+    assert manifest == json.loads((tmp_path / "cli.json").read_bytes()), "manifest or scenario identity differs from CLI"
     actual_csv = (tmp_path / "scenario.csv").read_bytes()
     assert actual_csv == (tmp_path / "cli.csv").read_bytes(), "terminal OHLCV CSV differs from CLI"
     assert actual_csv == (tmp_path / "replay.csv").read_bytes(), "manifest replay changed output"
     html = (tmp_path / "scenario.html").read_text(encoding="utf-8")
     assert 'id="chart-spec"' in html and "PriceGeneratorView.Mount" in html, "export lacks the interactive chart specification or local runtime"
+    _CLI(tmp_path, "chart", "cli.csv", "--output", "cli.html", "--no-view")
+    cli_html = (tmp_path / "cli.html").read_text(encoding="utf-8")
+    chart_spec = re.compile(r'<script id="chart-spec"[^>]*>.*?</script>', re.DOTALL)
+    assert chart_spec.findall(html) == chart_spec.findall(cli_html), "F4 chart specification differs from the selected engine's CLI chart"
+
+
+@TERMINAL
+def test_JSONConfigPreselectsEngine(tmp_path, monkeypatch) -> None:
+    """Use the startup JSON engine and keep hidden parameters when it is changed."""
+
+    from textual.widgets import Select, Static
+
+    from pricegenerator.workbench.__main__ import Main
+    from pricegenerator.workbench.app import Workbench
+
+    config = GenerationConfig(horizon=65, initial_price=250, rng_engine="pcg64")
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config.ToDict()), encoding="utf-8")
+
+    async def RunWithTestDriver(app) -> None:
+        """Keep the real launch configuration and drive the live form without a TTY."""
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            status = app.query_one("#status", Static)
+            engine = app.query_one("#rng-engine", Select)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            assert engine.value == "pcg64", "the form ignored the engine loaded from --config"
+            assert app._preview.equals(Generate(config).head(session.PREVIEW_CANDLES)), "startup preview ignored the JSON configuration"
+            await pilot.press("tab", "tab", "tab", "tab", "tab", "enter", "up", "enter", "f2")
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            assert engine.value == "python", "the engine loaded from --config could not be changed"
+            expected = Generate(replace(config, rng_engine="python")).head(session.PREVIEW_CANDLES)
+            assert app._preview.equals(expected), "changing the loaded engine lost parameters from the JSON configuration"
+
+    monkeypatch.setattr(sys, "argv", ["pricegenerator.workbench", "--config", str(path)])
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(sys, "addaudithook", lambda _hook: None)
+    monkeypatch.setattr(Workbench, "run_async", RunWithTestDriver)
+    Main()
 
 
 @TERMINAL
@@ -399,10 +471,12 @@ def test_LongWarningProgressAndCancel(tmp_path, monkeypatch) -> None:
 
     monkeypatch.chdir(tmp_path)
     release = Event()
+    export_engines = []
 
     def Stream(config, destination, *, chunk_size, progress):
         """Hold the test worker between observed chunks until the keyboard test can cancel."""
 
+        export_engines.append(config.rng_engine)
         destination.write_text("staged data", encoding="utf-8")
         progress(chunk_size, config.horizon)
         progress(2 * chunk_size, config.horizon)
@@ -423,10 +497,17 @@ def test_LongWarningProgressAndCancel(tmp_path, monkeypatch) -> None:
             assert "Long run" in status.render().plain and not list(tmp_path.iterdir()), "warning began writing without confirmation"
             await pilot.press("escape")
             assert "Long run cancelled" in status.render().plain, "Escape failed to disarm the warning"
-            await pilot.press("f3", "f3")
+            await pilot.press("f3", "tab", "tab", "tab", "tab", "tab", "enter", "down", "enter")
+            assert "Draft changed" in status.render().plain, "changing the engine did not clear the pending confirmation"
+            await pilot.press("enter", "up", "enter", "f3")
+            assert "Long run" in status.render().plain and not export_engines, "restoring the engine reused an old confirmation"
+            await pilot.press("enter", "down", "enter", "f3")
+            assert "Long run" in status.render().plain and not export_engines, "the changed engine exported without a fresh confirmation"
+            await pilot.press("f3")
             await _WaitFor(pilot, lambda: "20,000/100,000 candles · ETA" in status.render().plain)
+            assert export_engines == ["pcg64"], "the confirmed export did not use the selected engine"
             await pilot.press("tab", "f2")
-            assert app.focused.id == "horizon", "the worker blocked keyboard navigation"
+            assert app.focused.id == "output", "the worker blocked keyboard navigation"
             await pilot.press("escape")
             release.set()
             await _WaitFor(pilot, lambda: "Export cancelled" in status.render().plain)

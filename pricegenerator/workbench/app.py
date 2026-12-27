@@ -19,6 +19,7 @@ from textual.widgets import Input, Label, Rule, Select, Static
 from textual.worker import Worker, WorkerState
 
 from pricegenerator.config import REGIME_MODEL_VERSIONS, GenerationConfig
+from pricegenerator.rng import RNG_ENGINE_CHOICES
 from pricegenerator.workbench.png import ProbeImageWidget, RasterizePreview
 from pricegenerator.workbench.session import (
     LONG_RUN, Cancelled, DrawCandles, Export, MakePreview, PrepareExport, RunExport,
@@ -27,7 +28,7 @@ from pricegenerator.workbench.session import (
 
 _HELP = (
     ("Tab / Shift+Tab", "Move between scenario fields and the output prefix."),
-    ("Enter / ↓ / ↑", "Open the model list and select a model."),
+    ("Enter / ↓ / ↑", "Choose a model or random engine (python / pcg64)."),
     ("Right", "Accept an interval suggestion while typing."),
     ("F2", "Refresh the first 48 candles for the current draft."),
     ("F3", "Save canonical CSV and a replay manifest."),
@@ -36,7 +37,10 @@ _HELP = (
     ("Esc", "Return from help, dismiss a warning, or cancel export."),
     ("Ctrl+Q", "Quit after any active export finishes cleanup."),
 )
-_FIELD_NAMES = {"seed": "Seed", "horizon": "Candles", "interval": "Interval (s)", "start": "Start (ISO)", "model": "Model"}
+_FIELD_NAMES = {
+    "seed": "Seed", "horizon": "Candles", "interval": "Interval (s)", "start": "Start (ISO)",
+    "model": "Model", "rng-engine": "RNG engine",
+}
 
 
 class Progress(Message):
@@ -75,7 +79,7 @@ class Workbench(App[None]):
     #help { display: none; padding: 0 2; }
     #help-copy { height: auto; }
     #panes { height: auto; layout: horizontal; }
-    #scenario { width: 39; height: auto; border: solid #00f6ff; padding: 0 1; }
+    #scenario { width: 40; height: auto; border: solid #00f6ff; padding: 0 1; }
     #panes.narrow { layout: vertical; }
     #panes.narrow #scenario { width: 1fr; }
     .field { height: 1; }
@@ -154,6 +158,11 @@ class Workbench(App[None]):
                             Label("  Model", id="label-model"),
                             Select([(name, name) for name in REGIME_MODEL_VERSIONS], value=initial.model,
                                    allow_blank=False, id="model", compact=True), classes="field",
+                        )
+                        yield Horizontal(
+                            Label("  RNG engine", id="label-rng-engine"),
+                            Select([(name, name) for name in RNG_ENGINE_CHOICES], value=initial.rng_engine,
+                                   allow_blank=False, id="rng-engine", compact=True), classes="field",
                         )
 
                     if self._image_widget is None:
@@ -266,13 +275,14 @@ class Workbench(App[None]):
         """Read all visible scenario inputs without normalizing the draft."""
 
         inputs = tuple(self.query_one(f"#{name}", Input).value for name in ("seed", "horizon", "interval", "start"))
+        selections = tuple(str(self.query_one(f"#{name}", Select).value) for name in ("model", "rng-engine"))
 
-        return (*inputs, str(self.query_one("#model", Select).value))
+        return (*inputs, *selections)
 
     def _Configuration(self, draft: tuple[str, ...]) -> GenerationConfig:
         """Normalize integer fields and delegate scenario validation to the CLI's configuration type."""
 
-        seed, horizon, interval, start, model = draft
+        seed, horizon, interval, start, model, rng_engine = draft
         configuration = self.initial.ToDict()
 
         for field, value in (("seed", seed), ("horizon", horizon), ("timeframe_seconds", interval)):
@@ -282,7 +292,7 @@ class Workbench(App[None]):
             except ValueError as error:
                 raise ValueError(f"{field} must be an integer") from error
 
-        configuration.update(start=start, model=model)
+        configuration.update(start=start, model=model, rng_engine=rng_engine)
 
         return GenerationConfig.FromDict(configuration)
 
@@ -332,7 +342,7 @@ class Workbench(App[None]):
         self._DraftChanged(scenario=event.input.id != "output")
 
     def on_select_changed(self, _event: Select.Changed) -> None:
-        """Mark the old data stale after a model selection."""
+        """Mark the old data stale after a model or random engine selection."""
 
         self._DraftChanged(scenario=True)
 
