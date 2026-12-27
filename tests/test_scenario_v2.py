@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import replace
+import hashlib
 import json
 
 import pandas as pd
@@ -107,6 +108,26 @@ def test_FingerprintStableAcrossIndexAndSensitiveToEveryField():
             changed.loc[0, field] += 0.01
 
         assert Fingerprint(changed) != Fingerprint(original), f"Fingerprint ignored canonical field {field}"
+
+
+def test_FingerprintV1WireAtTimestampAndNumericLimits():
+    """Keep the original compact JSON encoding at the binary64 and UTC bounds."""
+
+    subnormal = float.fromhex("0x0.0000000000001p-1022")
+    frame = pd.DataFrame({
+        "datetime": ["1677-09-21T00:12:43.145224193Z", "2262-04-11T23:47:16.854775807Z"],
+        "open": [-0.0, 1.0],
+        "high": [float.fromhex("0x1.fffffffffffffp+1023"), float.fromhex("0x1.0000000000001p+0")],
+        "low": [-subnormal, -0.0],
+        "close": [subnormal, 0.0],
+        "volume": [0.0, -0.0],
+    })
+    wire = (
+        b"pricegenerator-ohlcv-fingerprint-v1\n"
+        b'[-9223372036854775807,"-0x0.0p+0","0x1.fffffffffffffp+1023","-0x0.0000000000001p-1022","0x0.0000000000001p-1022","0x0.0p+0"]\n'
+        b'[9223372036854775807,"0x1.0000000000000p+0","0x1.0000000000001p+0","-0x0.0p+0","0x0.0p+0","-0x0.0p+0"]\n'
+    )
+    assert Fingerprint(frame) == hashlib.sha256(wire).hexdigest(), "Boundary candles changed the version-one wire fingerprint"
 
 
 def test_InvalidManifestConstructionFailsClearly():
