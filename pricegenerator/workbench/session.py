@@ -6,12 +6,14 @@ import json
 from math import ceil
 import os
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import TemporaryDirectory
 from threading import Event
 
 import pandas as pd
 
 from pricegenerator import streaming
+from pricegenerator.cli import _ReadJSON
 from pricegenerator.config import COUNT_MODEL_ID, GenerationConfig
 from pricegenerator.generation import Generate
 from pricegenerator.io import WriteCSV
@@ -82,6 +84,67 @@ def _Publish(sources: tuple[Path, ...], destinations: tuple[Path, ...]) -> None:
             raise OSError(f"Partial output. Published {', '.join(linked)}. Could not create {destination.name}: {reason}") from error
 
         raise
+
+
+def _PresetPath(filename: str | Path) -> Path:
+    """Resolve an explicitly entered filename relative to the working directory."""
+
+    name = str(filename)
+
+    if not name.strip() or name.endswith(("/", "\\")):
+        raise ValueError("Enter a preset filename")
+
+    return Path(filename).expanduser().absolute()
+
+
+def LoadPreset(filename: str | Path) -> GenerationConfig:
+    """Validate a local JSON configuration before it can replace the draft."""
+
+    path = _PresetPath(filename)
+
+    if not S_ISREG(path.stat().st_mode):
+        raise ValueError("Preset must be a regular file")
+
+    try:
+        values = _ReadJSON(path)
+
+    except RecursionError as error:
+        raise ValueError("Preset JSON is nested too deeply") from error
+
+    if not isinstance(values, dict):
+        raise ValueError("Configuration JSON must be an object")
+
+    try:
+        return GenerationConfig.FromDict(values)
+
+    except OverflowError as error:
+        raise ValueError("Preset values exceed the supported range") from error
+
+
+def SavePreset(config: GenerationConfig, filename: str | Path) -> Path:
+    """Publish the complete CLI-compatible configuration under a new name only."""
+
+    destination = _PresetPath(filename)
+
+    if os.path.lexists(destination):
+        raise FileExistsError(f"Preset already exists: {destination.name}. Choose a new filename.")
+
+    if not destination.parent.is_dir():
+        raise ValueError(f"Preset directory does not exist: {destination.parent}")
+
+    serialized = json.dumps(config.ToDict(), indent=2, allow_nan=False) + "\n"
+
+    with TemporaryDirectory(prefix=".pricegenerator-", dir=destination.parent) as folder:
+        staged = Path(folder) / "preset.json"
+        staged.write_text(serialized, encoding="utf-8")
+
+        try:
+            _Publish((staged,), (destination,))
+
+        except FileExistsError as error:
+            raise FileExistsError(f"Preset already exists: {destination.name}. Choose a new filename.") from error
+
+    return destination
 
 
 def RunExport(job: Export, cancelled: Event, progress: Callable[[int, int], None]) -> str:

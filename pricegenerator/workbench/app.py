@@ -22,25 +22,28 @@ from pricegenerator.config import REGIME_MODEL_VERSIONS, GenerationConfig
 from pricegenerator.rng import RNG_ENGINE_CHOICES
 from pricegenerator.workbench.png import ProbeImageWidget, RasterizePreview
 from pricegenerator.workbench.session import (
-    LONG_RUN, Cancelled, DrawCandles, Export, MakePreview, PrepareExport, RunExport,
+    LONG_RUN, Cancelled, DrawCandles, Export, LoadPreset, MakePreview, PrepareExport, RunExport, SavePreset,
 )
 
 
 _HELP = (
-    ("Tab / Shift+Tab", "Move between scenario fields and the output prefix."),
+    ("Tab / Shift+Tab", "Move between scenario fields, output prefix, and preset path."),
     ("Enter / ↓ / ↑", "Choose a model or random engine (python / pcg64)."),
     ("Right", "Accept an interval suggestion while typing."),
     ("F2", "Refresh the first 48 candles for the current draft."),
     ("F3", "Save canonical CSV and a replay manifest."),
     ("F3 again", "Confirm a full export of 100,000 candles or more."),
     ("F4", "Save an interactive HTML chart of up to 25,000 candles."),
+    ("F5", "Save all scenario settings to a new Preset JSON file."),
+    ("F6", "Open the Preset JSON file and replace the draft. Press F2 to refresh."),
     ("Esc", "Return from help, dismiss a warning, or cancel export."),
     ("Ctrl+Q", "Quit after any active export finishes cleanup."),
 )
 _FIELD_NAMES = {
     "seed": "Seed", "horizon": "Candles", "interval": "Interval (s)", "start": "Start (ISO)",
-    "model": "Model", "rng-engine": "RNG engine",
+    "model": "Model", "rng-engine": "RNG engine", "preset": "Preset JSON",
 }
+type _DraftState = tuple[str, str, str, str, str, str, int]
 
 
 class Progress(Message):
@@ -64,6 +67,8 @@ class Workbench(App[None]):
         Binding("f2", "preview", "Preview", key_display="F2", priority=True),
         Binding("f3", "save", "CSV + manifest", key_display="F3", priority=True),
         Binding("f4", "html", "HTML", key_display="F4", priority=True),
+        Binding("f5", "save_preset", "Save preset", priority=True),
+        Binding("f6", "open_preset", "Open preset", priority=True),
         Binding("escape", "cancel_export", "Cancel"),
         Binding("ctrl+q", "request_quit", "Quit", priority=True),
     ]
@@ -96,21 +101,23 @@ class Workbench(App[None]):
     #preview-image { width: auto; height: auto; max-width: 100%; max-height: 18; }
     #status { height: 2; color: #e4e4e4; padding: 0 1; }
     #status.notice { color: #ffdf87; }
-    #keys { height: 1; background: #101044; }
-    #output-row { padding: 0 1; }
-    #output-label { color: #00f6ff; }
+    #keys { height: auto; background: #101044; }
+    #output-row, #preset-row { padding: 0 1; }
+    #output-label, #label-preset { color: #00f6ff; }
     """
 
     def __init__(self, config: GenerationConfig | None = None, *, preview: str = "text") -> None:
         """Keep the supplied configuration as the baseline for visible edits."""
 
         super().__init__()
-        self.initial = config if config is not None else GenerationConfig()
+        self._baseline = config if config is not None else GenerationConfig()
+        self._preset_revision = 0
         self._image_widget, self._png_notice = ProbeImageWidget() if preview == "png" else (None, "")
         self._preview: DataFrame | None = None
-        self._preview_draft: tuple[str, ...] = ()
-        self._requested_draft: tuple[str, ...] = ()
-        self._pending_preview: tuple[tuple[str, ...], GenerationConfig] | None = None
+        self._preview_draft: _DraftState | None = None
+        self._requested_draft: _DraftState | None = None
+        self._pending_preview: tuple[_DraftState, GenerationConfig] | None = None
+        self._preview_status_active = False
         self._preview_worker: Worker | None = None
         self._export_worker: Worker | None = None
         self._pending_confirmation: Export | None = None
@@ -123,7 +130,7 @@ class Workbench(App[None]):
     def compose(self) -> ComposeResult:
         """Lay out the scenario, preview, output path and visible keyboard bindings."""
 
-        initial = self.initial
+        initial = self._baseline
         start = initial.start.isoformat().replace("+00:00", "Z")
         interval_suggestions = SuggestFromList(["60", "300", "900", "3600", "14400", "86400"])
         with Horizontal(id="identity"):
@@ -184,6 +191,10 @@ class Workbench(App[None]):
             Label("Output prefix>", id="output-label"), Input("scenario", id="output", compact=True),
             id="output-row", classes="field",
         )
+        yield Horizontal(
+            Label("  Preset JSON", id="label-preset"), Input("scenario.preset.json", id="preset", compact=True),
+            id="preset-row", classes="field",
+        )
 
     def on_mount(self) -> None:
         """Begin on the seed and request the first bounded preview."""
@@ -215,8 +226,11 @@ class Workbench(App[None]):
         """Keep the available function keys in a fixed strip above the output prompt."""
 
         escape = "Esc Back" if self.query_one("#help", VerticalScroll).display else "Esc Cancel"
-        csv = "CSV + manifest" if columns >= 78 else "CSV+JSON"
-        keys = f" F1 Help  F2 Preview  F3 {csv}  F4 HTML  {escape}  Ctrl+Q Quit"
+        keys = f" F1 Help F2 Preview F3 CSV+JSON F4 HTML F5 Save F6 Open {escape} Ctrl+Q Quit"
+
+        if columns >= 100:
+            keys = keys.replace("CSV+JSON", "CSV + manifest").replace("F5 Save F6 Open", "F5 Save preset F6 Open preset")
+
         self.query_one("#keys", Static).update(keys)
 
     def _DrawHelp(self, columns: int) -> None:
@@ -268,22 +282,23 @@ class Workbench(App[None]):
         """Update a plain-text status that is legible without color."""
 
         status = self.query_one("#status", Static)
+        self._preview_status_active = False
         status.update(text)
-        status.set_class(text.startswith(("Long run", "Invalid", "Export blocked", "Export failed")), "notice")
+        status.set_class(text.startswith(("Long run", "Invalid", "Export blocked", "Export failed", "Preset blocked")), "notice")
 
-    def _Draft(self) -> tuple[str, ...]:
-        """Read all visible scenario inputs without normalizing the draft."""
+    def _Draft(self) -> _DraftState:
+        """Read the raw inputs and the revision of the loaded configuration."""
 
         inputs = tuple(self.query_one(f"#{name}", Input).value for name in ("seed", "horizon", "interval", "start"))
         selections = tuple(str(self.query_one(f"#{name}", Select).value) for name in ("model", "rng-engine"))
 
-        return (*inputs, *selections)
+        return (*inputs, *selections, self._preset_revision)
 
-    def _Configuration(self, draft: tuple[str, ...]) -> GenerationConfig:
+    def _Configuration(self, draft: _DraftState) -> GenerationConfig:
         """Normalize integer fields and delegate scenario validation to the CLI's configuration type."""
 
-        seed, horizon, interval, start, model, rng_engine = draft
-        configuration = self.initial.ToDict()
+        seed, horizon, interval, start, model, rng_engine, _ = draft
+        configuration = self._baseline.ToDict()
 
         for field, value in (("seed", seed), ("horizon", horizon), ("timeframe_seconds", interval)):
             try:
@@ -294,12 +309,16 @@ class Workbench(App[None]):
 
         configuration.update(start=start, model=model, rng_engine=rng_engine)
 
-        return GenerationConfig.FromDict(configuration)
+        try:
+            return GenerationConfig.FromDict(configuration)
+
+        except OverflowError as error:
+            raise ValueError("Scenario values exceed the supported range") from error
 
     def _DrawPreview(self, columns: int, rows: int) -> None:
         """Repaint the bounded preview for the actual terminal geometry."""
 
-        if self._preview is None:
+        if self._preview is None or self._preview_draft is None:
             return
 
         width = columns - 10 if columns < 72 else columns - 50
@@ -339,7 +358,8 @@ class Workbench(App[None]):
     def on_input_changed(self, event: Input.Changed) -> None:
         """Keep preview provenance and long-run confirmation tied to the draft."""
 
-        self._DraftChanged(scenario=event.input.id != "output")
+        if event.input.id != "preset":
+            self._DraftChanged(scenario=event.input.id != "output")
 
     def on_select_changed(self, _event: Select.Changed) -> None:
         """Mark the old data stale after a model or random engine selection."""
@@ -385,8 +405,9 @@ class Workbench(App[None]):
             if self._export_worker is None and self._pending_confirmation is None:
                 status = "Preview queued for the latest draft" if self._pending_preview else "Generating preview…"
                 self._ShowStatus(status)
+                self._preview_status_active = True
 
-    def _StartPreview(self, draft: tuple[str, ...], config: GenerationConfig) -> None:
+    def _StartPreview(self, draft: _DraftState, config: GenerationConfig) -> None:
         """Start one bounded worker for the supplied immutable draft."""
 
         self._pending_preview = None
@@ -394,6 +415,7 @@ class Workbench(App[None]):
 
         if self._export_worker is None and self._pending_confirmation is None:
             self._ShowStatus("Generating preview…")
+            self._preview_status_active = True
 
         self._preview_worker = self.run_worker(partial(self._GeneratePreview, config), thread=True, exit_on_error=False)
 
@@ -420,6 +442,57 @@ class Workbench(App[None]):
         """Request the full interactive HTML chart within the prototype's cap."""
 
         self._RequestExport(html=True)
+
+    def action_save_preset(self) -> None:
+        """Validate the live draft and create a preset without replacing any file."""
+
+        if self._export_worker is not None or self.query_one("#help", VerticalScroll).display:
+            return
+
+        self._pending_confirmation = None
+
+        try:
+            config = self._Configuration(self._Draft())
+            path = SavePreset(config, self.query_one("#preset", Input).value)
+
+        except (OSError, RuntimeError, ValueError) as error:
+            self._ShowStatus(f"Preset blocked: {error}")
+
+        else:
+            self._ShowStatus(f"Saved preset {path.name}")
+
+    def action_open_preset(self) -> None:
+        """Apply a valid preset atomically to the form and invalidate older requests."""
+
+        if self._export_worker is not None or self.query_one("#help", VerticalScroll).display:
+            return
+
+        self._pending_confirmation = None
+        filename = self.query_one("#preset", Input).value
+
+        try:
+            config = LoadPreset(filename)
+
+        except (OSError, RuntimeError, ValueError) as error:
+            self._ShowStatus(f"Preset blocked: {error}")
+
+            return
+
+        self._baseline = config
+        self._preset_revision += 1
+        self._pending_preview = None
+        inputs = {"seed": str(config.seed), "horizon": str(config.horizon), "interval": str(config.timeframe_seconds),
+                  "start": config.start.isoformat().replace("+00:00", "Z")}
+
+        with self.prevent(Input.Changed, Select.Changed):
+            for name, value in inputs.items():
+                self.query_one(f"#{name}", Input).value = value
+
+            self.query_one("#model", Select).value = config.model
+            self.query_one("#rng-engine", Select).value = config.rng_engine
+
+        self._DrawPreview(*self.size)
+        self._ShowStatus("Preset opened · F2 to refresh")
 
     def _RequestExport(self, *, html: bool) -> None:
         """Confirm expensive work without blocking keyboard navigation."""
@@ -502,7 +575,7 @@ class Workbench(App[None]):
 
                 self._DrawPreview(*self.size)
 
-            if self._export_worker is None and self._pending_confirmation is None:
+            if self._preview_status_active and self._export_worker is None and self._pending_confirmation is None:
                 if self._requested_draft != self._Draft():
                     status = "Draft changed · F2 to refresh"
 

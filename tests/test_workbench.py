@@ -58,6 +58,45 @@ def test_PreviewIsOneBoundedPrefix() -> None:
     assert "Last 10 of first 48" in compact and "█ up  ░ down" in compact, "preview lacks monochrome scope and legend"
 
 
+@pytest.mark.parametrize(("body", "error"), [
+    ("[]", "must be an object"),
+    ('{"horizon":', "Expecting value"),
+    ('{"seed": 1, "seed": 2}', "Duplicate JSON object member"),
+    ('{"volatility": NaN}', "Nonstandard JSON constant"),
+    ('{"rng_engine": "unknown"}', "Unknown rng_engine"),
+    ('{"unexpected": true}', "Invalid generation configuration"),
+])
+def test_RejectInvalidPreset(tmp_path, body, error) -> None:
+    """Explain malformed or unsupported input through the canonical validation path."""
+
+    path = tmp_path / "invalid.json"
+    path.write_text(body, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=error):
+        session.LoadPreset(path)
+
+
+def test_ProtectPresetCreatedDuringSave(tmp_path, monkeypatch) -> None:
+    """Keep a concurrent writer's preset and remove staging on publication failure."""
+
+    path = tmp_path / "preset.json"
+    link = os.link
+
+    def Link(source, destination) -> None:
+        """Install the competing file immediately before exclusive publication."""
+
+        destination.write_text("competing writer", encoding="utf-8")
+        link(source, destination)
+
+    monkeypatch.setattr(os, "link", Link)
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        session.SavePreset(GenerationConfig(), path)
+
+    assert path.read_text(encoding="utf-8") == "competing writer", "the other writer lost its file"
+    assert list(tmp_path.iterdir()) == [path], "publication failure left temporary files"
+
+
 @pytest.mark.parametrize("replace_first", [False, True])
 def test_ProtectFilesCreatedDuringExport(tmp_path, monkeypatch, replace_first) -> None:
     """A second-file collision reports partial publication and preserves each public name."""
@@ -329,6 +368,122 @@ def test_JSONConfigPreselectsEngine(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(sys, "addaudithook", lambda _hook: None)
     monkeypatch.setattr(Workbench, "run_async", RunWithTestDriver)
     Main()
+
+
+@TERMINAL
+def test_KeyboardPresetRoundTrip(tmp_path, monkeypatch) -> None:
+    """Round-trip hidden inputs through F5/F6 and consume the same preset from the CLI."""
+
+    from textual.widgets import Input, Static
+
+    from pricegenerator.workbench.app import Workbench
+
+    monkeypatch.chdir(tmp_path)
+    config = GenerationConfig(
+        seed=7, horizon=64, timeframe_seconds=60, model="regime_v2", initial_price=250, price_floor=10,
+        price_ceiling=500, drift=-0.001, volatility=0.03, regime_persistence=0.98, regime_scale=2,
+        shock_probability=0.02, shock_scale=4, wick_scale=1, wick_outlier_probability=0.05,
+        wick_outlier_scale=6, volume_base=50, volume_sigma=0.4, volume_return_coupling=2,
+        volume_persistence=0.3, volume_ceiling=2_000, rng_engine="pcg64",
+    )
+    path = tmp_path / "scenario.preset.json"
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text('{"horizon": 0}', encoding="utf-8")
+
+    async def Interact() -> None:
+        """Save an edited draft, retain edits on failures and reopen from the keyboard."""
+
+        app = Workbench(config)
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            preview = app.query_one("#preview", Static)
+            status = app.query_one("#status", Static)
+            seed = app.query_one("#seed", Input)
+            preset = app.query_one("#preset", Input)
+
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            await pilot.press("end", "ctrl+u", "4", "2", *("tab",) * 7, "f1")
+            help_text = app.query_one("#help-copy", Static).render().plain
+            assert "Preset JSON" in help_text and "F5" in help_text and "F6" in help_text, "help omitted preset controls"
+
+            await pilot.press("escape", "f5")
+            assert app.focused is preset, "the preset path is missing from keyboard navigation"
+            assert "F5 Save F6 Open" in app.query_one("#keys", Static).render().plain, "the strip omitted preset shortcuts"
+            assert status.render().plain.startswith("Saved preset"), "save did not report success"
+            saved = path.read_bytes()
+            expected = replace(config, seed=42)
+            assert json.loads(saved) == expected.ToDict(), "the preset lost generation fields"
+
+            seed.value = "99"
+            await pilot.pause()
+            await pilot.press("f5")
+            assert "already exists" in status.render().plain and path.read_bytes() == saved, "F5 overwrote a preset"
+
+            seed.value = ""
+            preset.value = "draft.json"
+            await pilot.pause()
+            await pilot.press("f5")
+            assert "seed must be an integer" in status.render().plain, "invalid draft was not explained"
+            assert not (tmp_path / "draft.json").exists(), "an invalid draft produced a preset"
+
+            preset.value = invalid.name
+            await pilot.press("f6")
+            assert "horizon must be a positive integer" in status.render().plain, "invalid preset was not explained"
+            assert seed.value == "", "failed open replaced the current draft"
+
+            preset.value = path.name
+            await pilot.press("f6")
+            assert seed.value == "42" and app.focused is preset, "open did not restore the preset and retain focus"
+            assert "Stale preview" in preview.render().plain, "reopening left the old preview looking fresh"
+
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            assert app._preview.equals(Generate(expected).head(session.PREVIEW_CANDLES)), "reopened hidden inputs did not reach preview"
+
+            await pilot.press("f3")
+            await _WaitFor(pilot, lambda: "Saved scenario.csv, scenario.json" in status.render().plain)
+
+    asyncio.run(Interact())
+    _CLI(tmp_path, "generate", "--config", path.name, "--output", "cli.csv", "--manifest", "cli.json")
+    assert (tmp_path / "scenario.csv").read_bytes() == (tmp_path / "cli.csv").read_bytes(), "preset generation differs from CLI"
+    assert (tmp_path / "scenario.json").read_bytes() == (tmp_path / "cli.json").read_bytes(), "preset manifest differs from CLI"
+
+
+@TERMINAL
+def test_HiddenPresetChangeInvalidatesPreviewAndConfirmation(tmp_path, monkeypatch) -> None:
+    """Disarm the long-run confirmation even when every visible field is unchanged."""
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench.app import Workbench
+
+    monkeypatch.chdir(tmp_path)
+    config = GenerationConfig(horizon=session.LONG_RUN)
+    loaded = replace(config, initial_price=250)
+    session.SavePreset(loaded, "scenario.preset.json")
+
+    async def Interact() -> None:
+        """Confirm that loading a hidden change requires F2 and a fresh F3 warning."""
+
+        app = Workbench(config)
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            status = app.query_one("#status", Static)
+            preview = app.query_one("#preview", Static)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            await pilot.press("f3", "f6")
+            assert status.render().plain == "Preset opened · F2 to refresh", "opening did not acknowledge the preset"
+            assert "Stale preview" in preview.render().plain, "the preview ignored the hidden configuration change"
+
+            await pilot.press("f3")
+            assert "Long run" in status.render().plain, "opening inherited the old export confirmation"
+            assert not (tmp_path / "scenario.csv").exists(), "opening silently approved the next export"
+
+            await pilot.press("escape", "f2")
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            assert app._preview.equals(session.MakePreview(loaded)), "the loaded hidden change did not reach preview"
+
+    asyncio.run(Interact())
 
 
 @TERMINAL

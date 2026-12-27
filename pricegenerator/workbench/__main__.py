@@ -7,8 +7,8 @@ from importlib.util import find_spec
 from pathlib import Path
 import sys
 
-from pricegenerator.cli import _ReadJSON
 from pricegenerator.config import GenerationConfig
+from pricegenerator.workbench.session import LoadPreset
 
 
 def _Offline(event: str, _args: tuple[object, ...]) -> None:
@@ -22,7 +22,7 @@ def Main() -> None:
     """Check the optional dependency and start an interactive research session."""
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, help="Read initial settings from a JSON GenerationConfig.")
+    parser.add_argument("--config", type=Path, help="Read initial settings from a JSON scenario preset.")
     parser.add_argument("--preview", choices=("text", "png"), default="text", help="Select the workbench preview format.")
     arguments = parser.parse_args()
 
@@ -34,14 +34,9 @@ def Main() -> None:
         parser.error("The workbench needs an interactive terminal. Use pricegenerator for batch commands.")
 
     try:
-        values = {} if arguments.config is None else _ReadJSON(arguments.config)
+        config = GenerationConfig() if arguments.config is None else LoadPreset(arguments.config)
 
-        if not isinstance(values, dict):
-            raise ValueError("configuration JSON must be an object")
-
-        config = GenerationConfig.FromDict(values)
-
-    except (OSError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         parser.error(str(error))
 
     # Windows needs a loopback wakeup socket when initializing its event loop.
