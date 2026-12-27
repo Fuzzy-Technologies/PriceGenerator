@@ -188,4 +188,23 @@ Once the workflow is on the default branch, dispatch **Generator and export comp
 or `master` and supply a baseline ancestor's full SHA. The job retains the
 JSON artifact and has no performance threshold or release step.
 
+### CSV and Parquet on the same candles
+
+**Keep CSV for 2.3.** In this experiment a million minute candles took **42.33 MB** in Parquet 2.6 with Snappy and **112.03 MB** in CSV. Median write and read times were **0.162 s and 0.092 s** for Parquet and **6.612 s and 11.681 s** for CSV. These results cover a full table in memory on one AMD EPYC 9V74 Linux host. Streaming, Windows and compatibility across Arrow versions still need testing before adding an optional adapter.
+
+Using PCG64 and seed 42, we ran three rounds per fixture in one process, alternating format order after a 16-row warm-up. Timings include validation, buffered writes through close and immediate reads with a warm file cache. Generation and checksums run outside the timers. Both formats preserved the canonical fingerprint on every read. Parquet stored UTC nanoseconds, binary64 prices and either int64 counts or binary64 volumes. Tests cover ±1 ns around the Unix epoch, fractional volumes and counts through `2**53 - 1`. The million-row CSV also matched the earlier PCG64 benchmark byte for byte.
+
+Parquet is available only in the research script. Keep the JSON replay manifest and verify the canonical fingerprint after decoding. Writer metadata and compression can change the Parquet file hash.
+
+[One million rows with counts](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/parquet-count.json) · [10,000 rows with fractional volume](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/parquet-float.json)
+
+Use a separate development environment at the checkout root. Only the experiment needs PyArrow.
+
+```sh
+python -m pip install pyarrow==27.0.0
+python -m tools.benchmark_parquet --rows 1000000 --repeats 3
+python -m tools.benchmark_parquet --model regime_v2 --rows 10000 --repeats 3
+python -m pytest -q tests/test_benchmark_parquet.py
+```
+
 [Русский](../ru/experiments.md)
