@@ -80,8 +80,13 @@ project or past releases is unnecessary.
    the wheel and the sdist into separate temporary environments outside the
    checkout. It exercises modern generation, canonical CSV, manifest replay,
    CLI, SVG, offline HTML, asset hashes/notices, and actual PNG/JPEG rendering.
-   The core installation must contain neither obsolete backends nor optional
-   raster/notebook dependencies. No checkout import can satisfy the smoke.
+   The core installation checks for obsolete backends and optional raster,
+   notebook, terminal and fuzzy dependencies, which must be absent. A separate
+   environment for each archive installs `terminal-png` and `fuzzy` together.
+   It rasterizes an offscreen PNG preview and drives the workbench with Textual's
+   headless keyboard driver. It checks byte-identical PCG64 replay of the F3
+   CSV and verifies the F4 HTML's Market Stress and Bulls/Bears data against the
+   same candles. All smoke commands import from the installed archive.
 5. When publication is authorized, run the workflow on the same master/tag with
    **publish** checked. This run builds its own reviewed candidate **once**,
    uploads its wheel and sdist as one immutable Actions artifact, and verifies
@@ -114,6 +119,7 @@ python -m build
 python -m twine check --strict dist/*
 python tools/release_verify.py --artifacts dist
 python tools/release_install.py dist
+python tools/release_install.py dist --workbench
 ```
 
 `python -m build` builds the wheel from its freshly created sdist, exposing
