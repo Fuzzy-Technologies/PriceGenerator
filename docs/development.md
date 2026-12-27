@@ -102,6 +102,23 @@ For a local view of the root
 exports in a development checkout, install `.[docs]`, run `python PDocBuilder.py` and
 open `build/docs-api/pricegenerator.html`.
 
+For a development API draft, stage a copy of the site outside the checkout.
+The preview uses the canonical development version and links to the checkout's
+commit, so the `pricegenerator/` sources must match `HEAD`.
+
+```bash
+preview=$(mktemp -d)
+mkdir "$preview/source"
+git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$preview/source"
+python tools/api_reference.py --preview "$preview/source"
+jekyll build --source "$preview/source" --destination "$preview/site"
+python tools/check_api_site.py "$preview/site" --preview "$preview/source"
+```
+
+Open the draft under `/api/preview/<edition>/en/` or switch to Russian from
+any reference page. The preview has its own routes. The approved release tag
+and release review determine when to update `/api/latest/`.
+
 ## Chart runtime gate
 
 Node is developer tooling for rebuilding/testing the vendored ECharts bundle;

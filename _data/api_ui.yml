@@ -1,5 +1,6 @@
 en:
   title: Python API reference
+  draft: Development preview
   open: Open the Python API reference
   intro: "Build a reproducible price series, inspect its trading volume or run the same model across many price paths. Choose a topic or search for a Python name."
   search: Search the API
@@ -30,6 +31,7 @@ en:
   cli: Command-line entry points
 ru:
   title: Справочник Python API
+  draft: Черновик для разрабатываемой версии
   open: Открыть справочник Python API
   intro: "Здесь можно узнать, как сгенерировать свечи, исследовать объём торгов или сравнить несколько вариантов движения цены. Выберите раздел или найдите функцию по имени."
   search: Поиск по справочнику
