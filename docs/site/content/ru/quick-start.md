@@ -16,7 +16,7 @@ redirect_from:
 
 ## Попробуйте 2.3 в терминале
 
-В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
+В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -49,7 +49,7 @@ candles = Generate(config)
 assert len(candles) == config.horizon
 ```
 
-[Замеры на двух стендах](experiments.md#rng-benchmark) · [Черновик релиза 2.3](release-2-3.md)
+[Замеры на Linux и Windows](experiments.md#rng-benchmark) · [Черновик релиза 2.3](release-2-3.md)
 
 ### Промпт для ИИ-агента
 

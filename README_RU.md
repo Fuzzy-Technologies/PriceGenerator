@@ -17,7 +17,7 @@ PriceGenerator генерирует котировки для тестирова
 
 ## Попробуйте терминал 2.3
 
-В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
+В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -30,7 +30,7 @@ python -m pricegenerator.workbench --preview png
 
 Для `regime_v2` и `regime_v3` по умолчанию выбран Python. Добавьте `--rng-engine pcg64` к команде `generate` или `monte-carlo`. Для постоянной настройки сохраните `{"rng_engine":"pcg64"}` в `fast.json` и передайте `--config fast.json` любой из этих команд или терминалу. Явный аргумент CLI имеет приоритет над JSON. В Python укажите `GenerationConfig(rng_engine="pcg64")`. При смене движка тот же seed даёт другой ряд. Сохраните манифест для повтора.
 
-[Демо терминала](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/) · [Черновик релиза 2.3](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-3/) · [Замеры на двух стендах](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#rng-benchmark)
+[Демо терминала](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/) · [Черновик релиза 2.3](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-3/) · [Замеры на Linux и Windows](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#rng-benchmark)
 
 **Промпт для ИИ-агента**
 

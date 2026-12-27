@@ -16,11 +16,11 @@ Try a market scenario on 48 candles before committing to a million. Change the s
 
 ![Terminal tour from engine selection to export and cancellation](../../../assets/preview-2-3/terminal-tour.gif)
 
-[Pause or scrub the video · MP4](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start for people and agents](quick-start.md)
+[Pause or scrub the video · MP4](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start for people and agents](quick-start.md) · [Windows Terminal at 80×24 and 120×32](preview-2-3.md#windows-terminal)
 
 ## Start in the terminal
 
-Use a clean virtual environment at the root of the [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc). For Python 3.10–3.12 keep 2.2.1.
+Use a clean virtual environment at the root of the [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143). For Python 3.10–3.12 keep 2.2.1.
 
 ```sh
 python -m pip install ".[terminal-png,fuzzy]"
@@ -35,19 +35,19 @@ python -m pricegenerator.workbench --preview png
 
 The optional PNG preview uses Sixel. The normal text view works without graphics. Long CSV runs ask for confirmation, show progress and an ETA, and accept **Esc** to cancel. Export up to 25,000 candles to HTML.
 
-## One million candles on two Linux hosts
+## One million candles on Linux and Windows
 
-| 1,000,000 minute candles                  | AMD EPYC 9V45     | AMD EPYC 9V74     |
-| :---------------------------------------- | ----------------: | ----------------: |
-| 2.2.1 · Python                            | 2.77 s            | 10.46 s           |
-| 2.3 · Python (default)                    | 3.21 s            | 7.36 s            |
-| **2.3 · PCG64**                           | 0.67 s            | 2.10 s            |
-| Generation speedup vs 2.2.1               | **4.16×**         | **4.99×**         |
-| Generation + CSV, 2.2.1 → PCG64           | 7.08 → 4.53 s     | 25.57 → 13.01 s   |
-| Speedup including CSV                     | **1.56×**         | **1.97×**         |
-| Peak RSS during generation, 2.2.1 → PCG64 | 405.4 → 230.9 MiB | 404.3 → 229.9 MiB |
+| 1,000,000 minute candles                  | Linux · AMD EPYC 9V45 | Linux · AMD EPYC 9V74 | Windows · Intel Core i9-12900H |
+| :---------------------------------------- | --------------------: | --------------------: | -----------------------------: |
+| 2.2.1 · Python                            | 2.77 s                | 10.46 s               | 3.10 s                         |
+| 2.3 · Python (default)                    | 3.21 s                | 7.36 s                | 3.27 s                         |
+| **2.3 · PCG64**                           | 0.67 s                | 2.10 s                | 0.82 s                         |
+| Generation speedup vs 2.2.1               | **4.16×**             | **4.99×**             | **3.78×**                      |
+| Generation + CSV, 2.2.1 → PCG64           | 7.08 → 4.53 s         | 25.57 → 13.01 s       | 8.69 → 4.72 s                  |
+| Speedup including CSV                     | **1.56×**             | **1.97×**             | **1.84×**                      |
+| Peak RSS during generation, 2.2.1 → PCG64 | 405.4 → 230.9 MiB     | 404.3 → 229.9 MiB     | Unavailable                    |
 
-Five runs per mode, CPython 3.14.11, `regime_v3`, seed 42. **0.67 s** is the median for a validated DataFrame in memory. The file figures include WriteCSV. Manifest creation, replay and charts are outside both timers. The Python default did not speed up on both hosts.
+Five fresh processes per variant used `regime_v3` and seed 42. The first three rows show median times to generate and validate a DataFrame in memory. For the CSV total, sum `Generate` and `WriteCSV` within each run and take the median of those sums. Manifest creation, replay and charts are outside both timers. The default Python engine took longer to generate on 9V45 and Windows.
 
 [Hardware, measurements, checksums and reproduction](experiments.md#rng-benchmark)
 

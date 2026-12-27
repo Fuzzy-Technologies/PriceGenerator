@@ -20,7 +20,7 @@ permalink: /ru/preview-2-3/
 
 ## 1. Откройте минутные свечи
 
-В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/020b77fc1a3f577aa88b97280a78a9671ecef5dc) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Сохраните параметры в `demo.json`.
+В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Сохраните параметры в `demo.json`.
 
 ```json
 {"start":"2026-01-01T00:00:00Z","timeframe_seconds":60,"horizon":160}
@@ -82,6 +82,16 @@ python -m pricegenerator generate --config scenario.preset.json --output from-pr
 python -m pricegenerator replay scenario.json --output repeat.csv
 python -c "from pathlib import Path; assert Path('scenario.csv').read_bytes() == Path('repeat.csv').read_bytes() == Path('from-preset.csv').read_bytes()"
 ```
+
+## Windows Terminal
+
+В [Windows Terminal 1.25 с Sixel](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/226#issuecomment-8129323045) рядом с формой видны первые 48 из 160 свечей. Для снимков из `020b77fc` использовали стартовую дату по умолчанию 1 января 2000 года, seed 42, минутный интервал и PCG64. Измените размер окна и обновите график клавишей **F2**.
+
+![В окне 80×24 рядом с выбором движка помещается график PNG](../../../assets/preview-2-3/windows-terminal-80x24.png)
+
+![В окне 120×32 для того же графика цены и объёма больше места](../../../assets/preview-2-3/windows-terminal-120x32.png)
+
+Откройте интерактивный HTML, сохранённый по **F4**. **Если виден только один столбец объёма**, сдвиньте правую границу ползунка примерно до 02:23 UTC (90% этого ряда). Объём свечи в 02:38 UTC равен 3 982 858 при медиане 2 112. Когда пик уйдёт за пределы окна, станут видны меньшие столбцы. Для дополнительных индикаторов после **F3** выполните `python -m pricegenerator chart scenario.csv --output analysis.html --analysis --no-view`.
 
 ## Сравните два показателя на одной свече
 
