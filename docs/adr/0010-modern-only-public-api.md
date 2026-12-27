@@ -32,8 +32,13 @@ as provenance without shipping another executable compatibility implementation.
    host and developer tools retain separate extras.
 4. `Chart(data)` defaults to interactive HTML and browser viewing. Batch callers
    use `view=False`; static formats require explicit output paths. `DisplayChart`
-   embeds HTML by default in a notebook. Rendering does not calculate statistics
-   or indicators unless `analysis=True` is explicitly requested.
+   embeds HTML by default in a notebook. Analysis overlays still require
+   `analysis=True`. As accepted in [#210](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/210),
+   starting with 2.3 the public interactive HTML and notebook HTML paths can
+   also show an independent diagnostic pane when the `fuzzy` extra is present.
+   It opens on Market Stress and can switch to Bulls/Bears. The low-level
+   renderer requires explicit opt-in. Static images and core-only installs
+   keep their existing behavior.
 5. Both chart engines show exactly one translucent corporate wordmark in the
    price panel, none in volume. Preserve the separate main emblem and logo
    geometry; remove the repeated watermark strip. Generated files remain offline
