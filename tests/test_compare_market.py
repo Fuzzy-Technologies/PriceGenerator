@@ -3,7 +3,10 @@
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import Mock
 
 import numpy as np
@@ -149,13 +152,37 @@ def test_CliRecordsConfigSourceAndWritesMatchingHumanReport(tmp_path, capsys) ->
     output = tmp_path / "evidence.json"
     markdown = tmp_path / "evidence.md"
     result = compare_market.Main([str(source), "--config", str(config), "--output", str(output), "--markdown", str(markdown)])
-    evidence = json.loads(output.read_text())
+    evidence = json.loads(output.read_text(encoding="utf-8"))
+    report = markdown.read_text(encoding="utf-8")
 
     assert result == 0, "Successful descriptive execution must not imply a tolerance-based global gate."
-    assert markdown.read_text() == capsys.readouterr().out, "Console and saved Markdown must show the same complete report."
+    assert report == capsys.readouterr().out, "Console and saved Markdown must show the same complete report."
     assert evidence["declared_input_sources"]["configuration"]["file_sha256"] == hashlib.sha256(config.read_bytes()).hexdigest(), "Configuration provenance must identify the exact declared bytes."
-    assert "not assessed" in markdown.read_text() and "Parameters were not fitted" in markdown.read_text(), "Readable output must distinguish descriptive differences from acceptance."
+    assert "not assessed" in report and "Parameters were not fitted" in report, "Readable output must distinguish descriptive differences from acceptance."
     assert "python -m tools.compare_market" in evidence["command"], "Evidence must retain its actual generating command."
+
+
+@pytest.mark.parametrize("utf8_mode,io_encoding", [("0", "cp1251:strict"), ("1", "utf-8:strict")], ids=["cp1251", "utf8"])
+def test_RedirectedCliWritesUtf8Report(tmp_path, utf8_mode, io_encoding) -> None:
+    """Redirect the real CLI and verify the report bytes regardless of the text stream encoding."""
+
+    source, _ = CanonicalFile(tmp_path)
+    source = source.rename(source.with_name("reference-\N{CYRILLIC SMALL LETTER ZHE}.csv"))
+    output = tmp_path / "evidence.json"
+    markdown = tmp_path / "evidence.md"
+    completed = subprocess.run(
+        [sys.executable, "-m", "tools.compare_market", str(source), "--output", str(output), "--markdown", str(markdown)],
+        cwd=ROOT, env={**os.environ, "PYTHONUTF8": utf8_mode, "PYTHONIOENCODING": io_encoding},
+        capture_output=True, check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr.decode("utf-8", errors="replace")
+    assert completed.stdout == markdown.read_bytes(), "Redirected stdout must match the saved Markdown byte for byte."
+    report = completed.stdout.decode("utf-8")
+    assert "Synthetic \N{MINUS SIGN} reference" in report, "The report must preserve its Unicode minus sign."
+    assert source.name in report, "The report must preserve the non-ASCII source filename."
+    evidence = json.loads(output.read_text(encoding="utf-8"))
+    assert evidence["reference"]["path"] == source.as_posix(), "JSON provenance must preserve the full source path."
 
 
 def test_OutputAliasesCannotDestroyReferenceOrInputs(tmp_path) -> None:

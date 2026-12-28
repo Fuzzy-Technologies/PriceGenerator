@@ -78,6 +78,8 @@ The JSON contains selected marginal distributions including tails/outlier
 fractions, all ten return/absolute-return/squared-return ACF lags, activity
 correlations and drawdown/path summaries. It omits observation-sized vectors.
 The console and optional Markdown file show the same metric table and limits.
+The source utility writes UTF-8 to pipes and redirected output, matching the
+file saved by `--markdown` even on Windows with a legacy system encoding.
 Both outputs retain the generating command. Source hashes identify explicitly
 used modern implementation modules and the recipe, not every file present in
 the working directory.
