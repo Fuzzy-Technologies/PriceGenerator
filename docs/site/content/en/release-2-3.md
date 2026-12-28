@@ -8,6 +8,8 @@ permalink: /en/release-2-3/
 ---
 # PriceGenerator 2.3 · From 48 candles to a million
 
+![PriceGenerator terminal workbench with price and volume charts](../../../assets/FTech-card-PriceGenerator-4.png)
+
 **Development preview · CPython 3.13–3.15 · English and Russian**
 
 Try a market scenario on 48 candles before committing to a million. Change the seed in the terminal, see the price and volume redraw, then export the same experiment for a colleague to replay.
@@ -20,10 +22,10 @@ Try a market scenario on 48 candles before committing to a million. Change the s
 
 ## Start in the terminal
 
-Use a clean virtual environment at the root of the [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143). For Python 3.10–3.12 keep 2.2.1.
+Try [2.3.dev298](https://pypi.org/project/pricegenerator/2.3.dev298/) in a fresh virtual environment. For Python 3.10–3.12 keep 2.2.1.
 
 ```sh
-python -m pip install ".[terminal-png,fuzzy]"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev298"
 python -m pricegenerator.workbench --preview png
 ```
 
