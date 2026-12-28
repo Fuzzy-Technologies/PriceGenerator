@@ -10,13 +10,13 @@ permalink: /en/preview-2-3/
 
 [2.3 release draft](release-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
-Follow a real Linux xterm session with Sixel. Pause the video to read any screen or use the screenshots below. The tour compresses the waits during export. The video and GIF were recorded before the preset controls were added. Step 3 shows the new controls.
+Pause the video at any step or follow the screenshots below. Export times are shortened in the recording. Presets were added later. Step 3 shows how to save and reopen one.
 
 <video controls playsinline preload="none" style="width:100%" poster="{{ '/docs/assets/preview-2-3/terminal-png.png' | relative_url }}" aria-label="PriceGenerator terminal walkthrough">
   <source src="{{ '/docs/assets/preview-2-3/terminal-tour.mp4' | relative_url }}" type="video/mp4">
 </video>
 
-[Silent MP4 · 21.6 s](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [GIF · 13 frames](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.gif)
+[Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Animation](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.gif)
 
 ## 1. Start with one-minute candles
 
