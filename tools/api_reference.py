@@ -17,9 +17,10 @@ else:
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "2.2.1"
+RELEASES = json.loads((ROOT / "_data/api_releases.json").read_text(encoding="utf-8"))
+VERSION = RELEASES["current"]
+ARCHIVE_VERSION = RELEASES["archive"]
 LOCALES = ("en", "ru")
-STABLE_CATALOG = Path("_data/api_2_2_1.json")
 PREVIEW_CATALOG = Path("_data/api_draft.json")
 PREVIEW_COPY = Path("_data/api_draft_copy.json")
 # Each public module belongs to one reading topic and one editorial glossary.
@@ -38,13 +39,20 @@ TOPICS = {
 }
 
 
-def PackageSources(package: Path | None) -> dict[str, str]:
+def CatalogPath(version: str) -> Path:
+    """Return the inventory path shared by the generator and the Jekyll site."""
+
+    return Path(f"_data/api_{version.replace('.', '_')}.json")
+
+
+def PackageSources(package: Path | None, version: str = VERSION) -> dict[str, str]:
     """Read the released source tree without importing the library or optional extras."""
+
     if package:
         return {p.relative_to(package).as_posix(): p.read_text(encoding="utf-8")
                 for p in sorted(package.rglob("*.py"))}
 
-    tree = f"v{VERSION}:pricegenerator"
+    tree = f"v{version}:pricegenerator"
     paths = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", tree],
                                     cwd=ROOT, text=True).splitlines()
     return {path: subprocess.check_output(["git", "show", f"{tree}/{path}"], cwd=ROOT,
@@ -112,7 +120,7 @@ def Inventory(sources: dict[str, str], version: str = VERSION) -> dict:
     public_paths.add("rendering/__main__.py")
     topics = TOPICS.copy()
 
-    if version != VERSION:
+    if version != ARCHIVE_VERSION:
         # Document the supported launcher and keep the terminal and RNG internals private.
         public_paths = {path for path in public_paths if path != "rng.py" and not path.startswith("workbench/")}
         public_paths.add("workbench/__main__.py")
@@ -195,15 +203,16 @@ def PreviewRevision() -> str:
 
 def OutputFiles(catalog: dict, root: Path = ROOT, *, revision: str = "") -> dict[Path, str]:
     """Create the versioned data file and the matching locales and latest aliases."""
-    route_root = PreviewRoot(catalog["version"]) if revision else f"/api/{VERSION}/"
-    catalog_path = PREVIEW_CATALOG if revision else STABLE_CATALOG
-    topics = catalog["topics"] if revision else TOPICS
+
+    version = catalog["version"]
+    route_root = PreviewRoot(version) if revision else f"/api/{version}/"
+    catalog_path = PREVIEW_CATALOG if revision else CatalogPath(version)
     files = {root / catalog_path: json.dumps(catalog, indent=2, ensure_ascii=False) + "\n"}
 
     for locale in LOCALES:
         prefix = locale.lower()
 
-        for topic in ("index", *topics):
+        for topic in ("index", *catalog["topics"]):
             suffix = "" if topic == "index" else topic + "/"
             route = f"{route_root}{prefix}/{suffix}"
             front_matter = f"---\nlayout: api\nlang: {locale}\napi_topic: {topic}\npermalink: {route}\n"
@@ -212,12 +221,17 @@ def OutputFiles(catalog: dict, root: Path = ROOT, *, revision: str = "") -> dict
                 front_matter += f"api_root: {route_root}\napi_source_ref: {revision}\n"
 
             else:
-                aliases = [f"/api/latest/{prefix}/{suffix}"]
+                front_matter += f"api_version: {version}\n"
+                aliases = [f"/api/latest/{prefix}/{suffix}"] if version == VERSION else []
 
                 if topic == "index" and locale == "en":
-                    aliases.extend(("/api/", "/api/latest/", f"/api/{VERSION}/"))
+                    if version == VERSION:
+                        aliases.extend(("/api/", "/api/latest/"))
 
-                front_matter += "redirect_from:\n" + "".join(f"  - {alias}\n" for alias in aliases)
+                    aliases.append(route_root)
+
+                if aliases:
+                    front_matter += "redirect_from:\n" + "".join(f"  - {alias}\n" for alias in aliases)
 
             files[root / route.strip("/") / "index.html"] = front_matter + "---\n"
 
@@ -228,9 +242,18 @@ def ReadCopy(catalog: dict) -> dict:
     """Read the editorial glossary for the topics used in the inventory."""
 
     domains = {module["domain"] for module in catalog["modules"].values()}
+    copies = {domain: json.loads((ROOT / f"_data/api_copy/{domain}.json").read_text(encoding="utf-8"))
+              for domain in sorted(domains)}
 
-    return {domain: json.loads((ROOT / f"_data/api_copy/{domain}.json").read_text(encoding="utf-8"))
-            for domain in sorted(domains)}
+    if catalog["version"] != ARCHIVE_VERSION:
+        override_path = CatalogPath(VERSION).with_stem(CatalogPath(VERSION).stem + "_copy")
+        overrides = json.loads((ROOT / override_path).read_text(encoding="utf-8"))
+
+        for domain, sections in overrides.items():
+            for section, entries in sections.items():
+                copies[domain][section].update(entries)
+
+    return copies
 
 
 def CheckCopy(catalog: dict, copies: dict | None = None) -> None:
@@ -271,12 +294,6 @@ def WritePreview(destination: Path) -> None:
     PreviewRoot(version)
     catalog = Inventory(PackageSources(package), version)
     copies = ReadCopy(catalog)
-    draft = json.loads((ROOT / "_data/api_preview_copy.json").read_text(encoding="utf-8"))
-
-    for domain, sections in draft.items():
-        for section, entries in sections.items():
-            copies[domain][section].update(entries)
-
     CheckCopy(catalog, copies)
     files = OutputFiles(catalog, destination, revision=revision)
     files[destination / PREVIEW_COPY] = json.dumps(copies, indent=2, ensure_ascii=False) + "\n"
@@ -315,15 +332,24 @@ def Main() -> int:
 
         return 0
 
-    if options.check_copy:
-        catalog = json.loads((ROOT / STABLE_CATALOG).read_text(encoding="utf-8"))
-    else:
-        catalog = Inventory(PackageSources(options.package))
+    generated = {}
+    unexpected_routes = set()
 
-    CheckCopy(catalog)
-    generated = OutputFiles(catalog)
-    version_dir = ROOT / "api" / VERSION
-    unexpected_routes = set(version_dir.rglob("*.html")) - generated.keys()
+    for version in (ARCHIVE_VERSION, VERSION):
+        package = options.package if version == VERSION else None
+
+        if options.check_copy or (version == ARCHIVE_VERSION and options.package is not None):
+            catalog = json.loads((ROOT / CatalogPath(version)).read_text(encoding="utf-8"))
+
+        else:
+            catalog = Inventory(PackageSources(package, version), version)
+
+        if catalog["version"] != version:
+            raise ValueError(f"Expected API inventory version {version}, found {catalog['version']}")
+
+        CheckCopy(catalog)
+        generated.update(OutputFiles(catalog))
+        unexpected_routes.update(set((ROOT / "api" / version).rglob("*.html")) - generated.keys())
 
     for path in sorted(unexpected_routes):
         print(f"Unexpected API route: {path.relative_to(ROOT)}")

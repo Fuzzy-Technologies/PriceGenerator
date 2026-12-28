@@ -9,8 +9,8 @@ en:
   start: Quick start
   model: Price and volume
   experiments: Experiments
-  preview: Preview 2.3
-  release: Release 2.2.1
+  preview: Terminal demo
+  release: Release
   languages: Language
   reference: Reference
   light: Light theme
@@ -42,8 +42,8 @@ ru:
   start: Быстрый старт
   model: Как строятся свечи
   experiments: Эксперименты
-  preview: Обзор 2.3 · dev
-  release: Что нового в 2.2.1
+  preview: Демо терминала
+  release: Что нового в
   languages: Язык
   reference: Справочник
   light: Светлая тема

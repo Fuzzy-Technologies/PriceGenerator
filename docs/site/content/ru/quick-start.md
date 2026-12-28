@@ -10,16 +10,17 @@ redirect_from:
 # Быстрый старт с PriceGenerator
 {: id="первый-прогон-pricegenerator" }
 
-Начните с демо терминала 2.3 на 160 свечах или повторите [пример стабильной версии на 240 свечах](#stable-221). [Как устроена модель](https://fuzzy-technologies.com/PriceGenerator/ru/scenario-guide/) · [Что нового в 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/)
+Посмотрите демо терминала на 160 свечах или [сгенерируйте ряд на 240 свечах](#install). [Как устроена модель](https://fuzzy-technologies.com/PriceGenerator/ru/scenario-guide/) · [PriceGenerator 2.3.308](release-2-3.md)
 
-Для PriceGenerator 2.3 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
+Для PriceGenerator 2.3.308 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — [`pricegenerator==2.2.1`](https://pypi.org/project/pricegenerator/2.2.1/). [Архив 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/)
+{: #stable-221 }
 
 ## Попробуйте 2.3 в терминале
 
-В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Ниже отдельно приведена установка стабильной 2.2.1.
+Установите пакет в чистое виртуальное окружение с CPython 3.13–3.15.
 
 ```sh
-python -m pip install ".[terminal-png,fuzzy]"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
 python -m pricegenerator.workbench --preview png
 ```
 
@@ -27,7 +28,7 @@ python -m pricegenerator.workbench --preview png
 
 **F5** сохраняет настройки в `scenario.preset.json`. Измените seed, затем нажмите **F6** и **F2**, чтобы вернуть настройки и обновить график. Этот же файл можно передать команде `generate --config`.
 
-[Как пользоваться терминалом](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[Демо](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Как пользоваться терминалом](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 ### Как включить PCG64
 
@@ -49,25 +50,25 @@ candles = Generate(config)
 assert len(candles) == config.horizon
 ```
 
-[Замеры на Linux и Windows](experiments.md#rng-benchmark) · [Черновик релиза 2.3](release-2-3.md)
+[Замеры на Linux и Windows](experiments.md#rng-benchmark) · [PriceGenerator 2.3.308](release-2-3.md)
 
 ### Промпт для ИИ-агента
 
-> В пустой папке запусти установленный PriceGenerator 2.3 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
+> В пустой папке запусти установленный PriceGenerator 2.3.308 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
 
-## Установка PriceGenerator 2.2.1
-{: #stable-221 }
+## Установка PriceGenerator 2.3.308
+{: #install }
 
-Для [версии 2.2.1 на PyPI](https://pypi.org/project/pricegenerator/2.2.1/) подойдёт CPython 3.10–3.15. Создайте виртуальное окружение с помощью установленного у вас Python.
+Для [PriceGenerator 2.3.308 на PyPI](https://pypi.org/project/pricegenerator/2.3.308/) нужен CPython 3.13–3.15. Создайте виртуальное окружение с помощью установленного у вас Python.
 
 ```sh
 python -m venv .venv
 ```
 
-В Windows PowerShell активируйте окружение командой `.\.venv\Scripts\Activate.ps1`. В Linux и macOS выполните `. .venv/bin/activate`. Затем установите пакет. Команда проверки версии должна вывести `2.2.1`.
+В Windows PowerShell активируйте окружение командой `.\.venv\Scripts\Activate.ps1`. В Linux и macOS выполните `. .venv/bin/activate`. Затем установите пакет. Команда проверки версии должна вывести `2.3.308`.
 
 ```sh
-python -m pip install pricegenerator==2.2.1
+python -m pip install pricegenerator==2.3.308
 python -m pip check
 python -I -c "from importlib.metadata import version; print(version('pricegenerator'))"
 mkdir pg-example

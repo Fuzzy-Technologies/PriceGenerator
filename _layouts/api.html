@@ -3,10 +3,15 @@ layout: default
 ---
 {% assign lang = page.lang %}
 {% assign words = site.data.api_ui[lang] %}
-{% assign catalog = site.data.api_2_2_1 -%}
+{% assign version = page.api_version | default: site.data.api_releases.current -%}
+{% assign catalog_key = version | prepend: 'api_' | replace: '.', '_' -%}
+{% if page.api_root %}{% assign catalog_key = 'api_draft' %}{% endif -%}
+{% assign catalog = site.data[catalog_key] -%}
 {% assign glossaries = site.data.api_copy -%}
-{% if page.api_root %}{% assign catalog = site.data.api_draft %}{% assign glossaries = site.data.api_draft_copy %}{% endif -%}
-{% assign source_ref = page.api_source_ref | default: 'v2.2.1' %}
+{% assign overrides_key = catalog_key | append: '_copy' -%}
+{% assign overrides = site.data[overrides_key] -%}
+{% assign release_ref = catalog.version | prepend: 'v' -%}
+{% assign source_ref = page.api_source_ref | default: release_ref %}
 {% assign topic = page.api_topic %}
 {% assign topics = catalog.topics %}
 <div class="api-shell">
@@ -20,6 +25,11 @@ layout: default
     <nav aria-label="{{ words.topics }}"><a href="{% include api_url.html locale=lang %}"{% if topic == 'index' %} aria-current="page"{% endif %}>{{ words.index }}</a>
     {% for slug in topics %}<a href="{% include api_url.html locale=lang topic=slug %}"{% if topic == slug %} aria-current="page"{% endif %}>{{ words[slug] }}</a>{% endfor %}</nav>
   </details>
+  {% if catalog.version == site.data.api_releases.current %}
+  <p><a href="{% include api_url.html locale=lang version=site.data.api_releases.archive %}">{{ words.archive }} {{ site.data.api_releases.archive }}</a></p>
+  {% elsif catalog.version == site.data.api_releases.archive %}
+  <p><a href="{% include api_url.html locale=lang version=site.data.api_releases.current %}">{{ words.current }} {{ site.data.api_releases.current }}</a></p>
+  {% endif %}
 </aside>
 <div class="api-content">
   <p class="api-breadcrumb">{% if topic == 'index' %}PriceGenerator {{ catalog.version }}{% else %}<a href="{% include api_url.html locale=lang %}">{{ words.title }}</a> <span> / {{ catalog.version }}</span>{% endif %}{% if page.api_root %} · {{ words.draft }}{% endif %}</p>
@@ -44,31 +54,37 @@ print(candles.head())</code></pre>
   <details class="api-example"><summary>{{ words.examples }}</summary>
   <p>{{ example[lang] | escape }}</p><pre tabindex="0"><code>{{ example.code | strip | escape }}</code></pre></details>
   {% for pair in catalog.modules %}{% assign mod_id = pair[0] %}{% assign module = pair[1] %}{% if module.topic == topic %}
-    {% assign copy = glossaries[module.domain] %}{% assign source = 'https://github.com/Fuzzy-Technologies/PriceGenerator/blob/' | append: source_ref | append: '/pricegenerator/' | append: module.file %}
+    {% assign copy = glossaries[module.domain] %}{% assign override = overrides[module.domain] %}{% assign source = 'https://github.com/Fuzzy-Technologies/PriceGenerator/blob/' | append: source_ref | append: '/pricegenerator/' | append: module.file %}
     <section class="api-module" aria-labelledby="module-{{ mod_id }}"><h2 id="module-{{ mod_id }}"><code>pricegenerator.{{ mod_id }}</code></h2>
-    <p class="api-description">{{ copy.modules[mod_id][lang] | escape }}</p>
+    <p class="api-description">{{ override.modules[mod_id][lang] | default: copy.modules[mod_id][lang] | escape }}</p>
     <ul class="api-symbol-index">{% for entry in module.entries %}<li><a href="#{{ entry.key }}"><code>{{ entry.name }}</code></a></li>{% endfor %}</ul>
     {% for entry in module.entries %}
       <section class="api-entry" aria-labelledby="{{ entry.key }}"><h3 id="{{ entry.key }}"><a href="#{{ entry.key }}"><code>{{ entry.name }}</code></a></h3>
-      <p class="api-description">{{ copy.symbols[entry.key][lang] | escape }}</p>
+      <p class="api-description">{{ override.symbols[entry.key][lang] | default: copy.symbols[entry.key][lang] | escape }}</p>
       <pre tabindex="0"><code>{{ entry.signature | escape }}</code></pre>
       {% unless entry.terms == empty %}<details class="api-terms"><summary>{% if entry.kind == 'class' %}{{ words.fields }}{% else %}{{ words.params }}{% endif %} ({{ entry.terms | size }})</summary>
-      <dl>{% for field in entry.terms %}{% assign term = entry.key | append: '.' | append: field %}{% assign desc = copy.terms[term] | default: copy.terms[field] %}
+      <dl>{% for field in entry.terms %}{% assign term = entry.key | append: '.' | append: field %}{% assign desc = override.terms[term] | default: copy.terms[term] | default: override.terms[field] | default: copy.terms[field] %}
       <dt><code>{{ field }}</code></dt><dd>{{ desc[lang] | escape }}</dd>{% endfor %}</dl></details>{% endunless %}
       <p class="api-meta"><a href="{{ source }}#L{{ entry.line }}">{{ words.source }} ↗</a>
       {% for alias in catalog.aliases %}{% if alias[1] == entry.key %}<span>{{ words.imports }} <code>{{ alias[0] }}</code></span>{% endif %}{% endfor %}</p>
       </section>
     {% endfor %}
     {% unless module.constants == empty %}<h3>{{ words.constants }}</h3><dl class="api-constants">{% for constant in module.constants %}
-    {% assign key = mod_id | append: '.' | append: constant.name %}<dt id="{{ key }}"><a href="{{ source }}#L{{ constant.line }}"><code>{{ constant.name }}</code></a>{% if constant.value != empty %} <code>= {{ constant.value | escape }}</code>{% endif %}</dt>{% if copy.symbols[key] %}<dd>{{ copy.symbols[key][lang] | escape }}</dd>{% endif %}{% endfor %}</dl>{% endunless %}
+    {% assign key = mod_id | append: '.' | append: constant.name %}{% assign description = override.symbols[key] | default: copy.symbols[key] %}<dt id="{{ key }}"><a href="{{ source }}#L{{ constant.line }}"><code>{{ constant.name }}</code></a>{% if constant.value != empty %} <code>= {{ constant.value | escape }}</code>{% endif %}</dt>{% if description %}<dd>{{ description[lang] | escape }}</dd>{% endif %}{% endfor %}</dl>{% endunless %}
     </section>
   {% endif %}{% endfor %}
+  {% if catalog.version == site.data.api_releases.current and site.data.api_releases.archived_symbols[topic] %}
+  <h2>{{ words.archive }} {{ site.data.api_releases.archive }}</h2>
+  <ul>{% for symbol in site.data.api_releases.archived_symbols[topic] %}
+    <li id="{{ symbol }}"><a href="{% include api_url.html locale=lang version=site.data.api_releases.archive topic=topic %}#{{ symbol }}"><code>{{ symbol }}</code></a></li>
+  {% endfor %}</ul>
+  {% endif %}
   {% endif %}
 </div></div>
 <template id="api-search-data">
-{% for pair in catalog.modules %}{% assign module = pair[1] %}{% assign copy = glossaries[module.domain] %}{% capture dest %}{% include api_url.html locale=lang topic=module.topic %}{% endcapture %}
-<a href="{{ dest }}#module-{{ pair[0] }}" data-name="{{ pair[0] }}" data-terms="{{ copy.modules[pair[0]][lang] | escape }}">pricegenerator.{{ pair[0] }}</a>
-{% for entry in module.entries %}<a href="{{ dest }}#{{ entry.key }}" data-name="{{ entry.name }}" data-aliases="{% for alias in catalog.aliases %}{% if alias[1] == entry.key %}{{ alias[0] }} {% endif %}{% endfor %}" data-terms="{{ entry.terms | join: ' ' | escape }} {{ copy.symbols[entry.key][lang] | escape }}">pricegenerator.{{ entry.key }}</a>{% endfor %}
+{% for pair in catalog.modules %}{% assign module = pair[1] %}{% assign copy = glossaries[module.domain] %}{% assign override = overrides[module.domain] %}{% capture dest %}{% include api_url.html locale=lang topic=module.topic %}{% endcapture %}
+<a href="{{ dest }}#module-{{ pair[0] }}" data-name="{{ pair[0] }}" data-terms="{{ override.modules[pair[0]][lang] | default: copy.modules[pair[0]][lang] | escape }}">pricegenerator.{{ pair[0] }}</a>
+{% for entry in module.entries %}<a href="{{ dest }}#{{ entry.key }}" data-name="{{ entry.name }}" data-aliases="{% for alias in catalog.aliases %}{% if alias[1] == entry.key %}{{ alias[0] }} {% endif %}{% endfor %}" data-terms="{{ entry.terms | join: ' ' | escape }} {{ override.symbols[entry.key][lang] | default: copy.symbols[entry.key][lang] | escape }}">pricegenerator.{{ entry.key }}</a>{% endfor %}
 {% for constant in module.constants %}<a href="{{ dest }}#{{ pair[0] }}.{{ constant.name }}" data-name="{{ constant.name }}">pricegenerator.{{ pair[0] }}.{{ constant.name }}</a>{% endfor %}
 {% endfor %}
 <a href="{% include api_url.html locale=lang %}#_version.__version__" data-name="__version__">pricegenerator.__version__</a>

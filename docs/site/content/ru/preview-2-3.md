@@ -2,13 +2,13 @@
 layout: default
 lang: ru
 route: preview-2-3
-title: "PriceGenerator 2.3 в картинках"
+title: "PriceGenerator 2.3.308 в картинках"
 description: "Посмотрите свечи в терминале, выгрузите миллион строк и сравните два нечётких индикатора на одной свече."
 permalink: /ru/preview-2-3/
 ---
 # От терминала до графика
 
-[Черновик релиза 2.3](release-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[PriceGenerator 2.3.308](release-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 Поставьте видео на паузу в нужном месте или пролистайте снимки ниже. Ожидание при экспорте мы сократили. Пресеты появились после записи. На шаге 3 показано, как сохранить и открыть пресет.
 
@@ -20,14 +20,14 @@ permalink: /ru/preview-2-3/
 
 ## 1. Откройте минутные свечи
 
-В [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) создайте виртуальное окружение с CPython 3.13–3.15. Выполните команды из корня проекта. Сохраните параметры в `demo.json`.
+Установите пакет в чистое виртуальное окружение с CPython 3.13–3.15. Сохраните параметры в `demo.json`.
 
 ```json
 {"start":"2026-01-01T00:00:00Z","timeframe_seconds":60,"horizon":160}
 ```
 
 ```sh
-python -m pip install ".[terminal-png,fuzzy]"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
 python -m pricegenerator.workbench --config demo.json --preview png
 ```
 

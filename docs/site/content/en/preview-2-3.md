@@ -2,13 +2,13 @@
 layout: default
 lang: en
 route: preview-2-3
-title: "PriceGenerator 2.3 in pictures"
+title: "PriceGenerator 2.3.308 in pictures"
 description: "Preview candles in a terminal, export a million rows and inspect two fuzzy indicators on the same candle."
 permalink: /en/preview-2-3/
 ---
 # From the terminal to the chart
 
-[2.3 release draft](release-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[PriceGenerator 2.3.308](release-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 Pause the video at any step or follow the screenshots below. Export times are shortened in the recording. Presets were added later. Step 3 shows how to save and reopen one.
 
@@ -20,14 +20,14 @@ Pause the video at any step or follow the screenshots below. Export times are sh
 
 ## 1. Start with one-minute candles
 
-In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. Save the following settings as `demo.json`.
+Install the package in a fresh virtual environment with CPython 3.13–3.15. Save the following settings as `demo.json`.
 
 ```json
 {"start":"2026-01-01T00:00:00Z","timeframe_seconds":60,"horizon":160}
 ```
 
 ```sh
-python -m pip install ".[terminal-png,fuzzy]"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
 python -m pricegenerator.workbench --config demo.json --preview png
 ```
 

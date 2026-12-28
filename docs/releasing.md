@@ -5,8 +5,7 @@ records the October verification baseline. Its exact tag remains available for
 historical reproduction. For the GitHub-only 2.1.0 pre-release, verify the
 exact tagged commit with the quality and Canvas gates and test clean
 installations from both distributions in the release ZIP. [Task #109](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/109) records the first modern PyPI upload.
-The maintainer removed 2.2.0 from PyPI. The corrected package and localized
-guides use 2.2.1. Verify the replacement tag at the final master commit. The release workflow rejects
+The maintainer removed 2.2.0 from PyPI. The replacement was 2.2.1. Its archived API reference stays available. The release workflow rejects
 PyPI publication of both GitHub pre-releases.
 
 
@@ -101,7 +100,9 @@ project or past releases is unnecessary.
 ## Review stable candidates before enabling publication
 
 1. Merge the reviewed implementation through `develop` into `master`, including
-   the reviewed version series and release notes. Require green Python
+   the reviewed version series and release notes. Confirm the next push number
+   against the documentation pins immediately before merging. Check the actual
+   push version again before creating a tag. Stop if the versions differ. Require green Python
    quality jobs and the chart runtime gate for that commit.
    For documentation and Pages, run the [documentation checks](development.md#maintain-the-published-python-api-reference)
    from a clean checkout. Verify English as the original and default and Russian
@@ -141,7 +142,7 @@ project or past releases is unnecessary.
    Trusted Publishing with digital attestations. It has `id-token: write` only;
    build and verification jobs have no publication identity. It never rebuilds
    or uses `skip-existing` to conceal a duplicate upload.
-7. Read back the published [project files](https://pypi.org/project/pricegenerator/2.2.1/#files),
+7. Read back the published [project files](https://pypi.org/project/pricegenerator/2.3.308/#files),
    version, SHA-256 hashes and provenance. Install that exact public version in a
    fresh environment and repeat the modern smoke before declaring release done.
    Record the workflow URL and final artifact hashes in the release evidence.

@@ -9,21 +9,22 @@ redirect_from:
 ---
 # Reproduce a synthetic OHLCV scenario
 
-[Scientific guide](https://fuzzy-technologies.com/PriceGenerator/en/scenario-guide/) · [What's new in 2.2.1](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/)
+[Install](#install) · [Scientific guide](https://fuzzy-technologies.com/PriceGenerator/en/scenario-guide/) · [PriceGenerator 2.3.308](release-2-3.md)
 
 Generate a seeded series, replay it from a manifest, and render it without
 opening a browser. Use this fixture for software tests and controlled
 experiments. Its timestamps are synthetic, and its prices reflect the
 configured model assumptions.
 
-PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
+PriceGenerator 2.3.308 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, [`pricegenerator==2.2.1`](https://pypi.org/project/pricegenerator/2.2.1/). [2.2.1 archive](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/)
+{: #install-pricegenerator-221 }
 
 ## Try 2.3 in the terminal
 
-In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
+Install the package in a fresh virtual environment with CPython 3.13–3.15.
 
 ```sh
-python -m pip install ".[terminal-png,fuzzy]"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
 python -m pricegenerator.workbench --preview png
 ```
 
@@ -31,7 +32,7 @@ python -m pricegenerator.workbench --preview png
 
 **F5** saves your settings in `scenario.preset.json`. Change the seed, then press **F6** and **F2** to restore the preset and redraw the chart. You can also pass the preset to `generate --config`.
 
-[Terminal walkthrough](preview-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Terminal walkthrough](preview-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 ### Choose PCG64
 
@@ -53,17 +54,18 @@ candles = Generate(config)
 assert len(candles) == config.horizon
 ```
 
-[Linux and Windows benchmark](experiments.md#rng-benchmark) · [2.3 release draft](release-2-3.md)
+[Linux and Windows benchmark](experiments.md#rng-benchmark) · [PriceGenerator 2.3.308](release-2-3.md)
 
 ### Prompt for a coding agent
 
-> In a fresh directory, use the installed PriceGenerator 2.3 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
+> In a fresh directory, use the installed PriceGenerator 2.3.308 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
 
-## Install PriceGenerator 2.2.1
+## Install PriceGenerator 2.3.308
+{: #install }
 
-[PriceGenerator 2.2.1 on PyPI](https://pypi.org/project/pricegenerator/2.2.1/)
+[PriceGenerator 2.3.308 on PyPI](https://pypi.org/project/pricegenerator/2.3.308/)
 
-Use CPython 3.10–3.15 and a fresh environment.
+Use CPython 3.13–3.15 and a fresh environment.
 
 ```sh
 python -m venv .venv
@@ -71,10 +73,10 @@ python -m venv .venv
 
 Activate the environment with `. .venv/bin/activate` on POSIX or
 `.\.venv\Scripts\Activate.ps1` in Windows PowerShell. The version check
-should print `2.2.1`.
+should print `2.3.308`.
 
 ```sh
-python -m pip install pricegenerator==2.2.1
+python -m pip install pricegenerator==2.3.308
 python -m pip check
 python -I -c "from importlib.metadata import version; print(version('pricegenerator'))"
 mkdir pg-example

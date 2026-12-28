@@ -1,4 +1,7 @@
 {%- assign api_slug = include.locale | downcase -%}
-{%- assign api_path = page.api_root | default: '/api/2.2.1/' | append: api_slug | append: '/' -%}
+{%- assign api_version = include.version | default: page.api_version | default: site.data.api_releases.current -%}
+{%- assign api_root = api_version | prepend: '/api/' | append: '/' -%}
+{%- if page.api_root and include.version == nil -%}{%- assign api_root = page.api_root -%}{%- endif -%}
+{%- assign api_path = api_root | append: api_slug | append: '/' -%}
 {%- if include.topic and include.topic != 'index' -%}{%- assign api_path = api_path | append: include.topic | append: '/' -%}{%- endif -%}
 {{- api_path | relative_url -}}

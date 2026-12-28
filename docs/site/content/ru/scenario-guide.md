@@ -60,7 +60,7 @@ python -m pricegenerator monte-carlo --seed 42 --paths 32 --horizon 120 --start 
 
 При расчёте объёма модель делит модуль **фактической** логарифмической доходности на волатильность текущего режима. При одинаковом случайном отклонении более сильное движение цены даёт больший объём, пока не достигнуто ограничение. Вес этой связи задаёт `volume_return_coupling`, а `volume_persistence` определяет, сколько случайного отклонения перейдёт на следующую свечу. Результат ограничен сверху параметром `volume_ceiling`.
 
-Единица синтетического объёма — условная единица активности. Для теста, которому важны реальные лоты, контракты или количество BTC, загрузите биржевые данные и сохраните единицы источника. Версия модели `regime_v2` доступна для воспроизведения прежних экспериментов с дробным объёмом. [Реализация модели](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/pricegenerator/models.py) · [Численные проверки](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/tests/test_regime_v2_oracles.py)
+Единица синтетического объёма — условная единица активности. Для теста, которому важны реальные лоты, контракты или количество BTC, загрузите биржевые данные и сохраните единицы источника. Версия модели `regime_v2` доступна для воспроизведения прежних экспериментов с дробным объёмом. [Реализация модели](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/pricegenerator/models.py) · [Численные проверки](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/tests/test_regime_v2_oracles.py)
 
 ## Как выбрать генератор случайных чисел
 
@@ -104,10 +104,10 @@ python -I -m pricegenerator chart prices.csv --output analysis.html --analysis -
 
 ## Стресс рынка
 
-В каталоге исходников PriceGenerator 2.3 установите дополнение на Python 3.13–3.15 и постройте воспроизводимый офлайн-график.
+В виртуальном окружении с Python 3.13–3.15 установите дополнение для нечётких индикаторов и постройте воспроизводимый офлайн-график.
 
 ```sh
-python -m pip install '.[fuzzy]'
+python -m pip install "pricegenerator[fuzzy]==2.3.308"
 python -m pricegenerator generate --seed 42 --horizon 128 --start 2026-01-01T00:00:00Z --timeframe-seconds 3600 --output prices.csv
 python -m pricegenerator chart prices.csv --output stress.html --no-view
 ```

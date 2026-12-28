@@ -1,8 +1,8 @@
-# PriceGenerator
+# PriceGenerator 2.3.308
 
 ![PriceGenerator terminal workbench showing a synthetic candlestick chart and volume](https://raw.githubusercontent.com/Fuzzy-Technologies/PriceGenerator/5ee4eea325067c60de521143b079aeb2d7112987/docs/assets/FTech-card-PriceGenerator-4.gif)
 
-[English](https://fuzzy-technologies.com/PriceGenerator/) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/) · [Quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) · [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/)
+[English](https://fuzzy-technologies.com/PriceGenerator/) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/) · [Quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) · [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/en/)
 
 
 Reproducible synthetic OHLCV scenarios for trading-system tests and quantitative
@@ -21,14 +21,14 @@ The [English product site](https://fuzzy-technologies.com/PriceGenerator/) has t
 
 On hourly Bitstamp BTC/USD, all 16 fitted runs met the stated tolerances for return volatility and mean volume on the following month. Fitted volume stayed constant, while observed volume varied with the size of price movements.
 
-**Generation speed.** On an AMD EPYC 9V74 running Linux, one Python process generated one million minute candles in **3.72 s**, or **8.59 s including a local CSV write**. These are medians of five runs of PyPI 2.2.1. [Benchmark and reproduction steps](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#performance) · [See and download all 32 example paths](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#paths)
+**Generation speed.** On a Windows laptop with an Intel Core i9-12900H, PCG64 generated one million minute candles in **0.82 s**, **3.78×** as fast as 2.2.1. Generating and writing the CSV took **4.72 s**. These are medians of five runs per configuration. [Compare three computers](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark) · [See and download all 32 example paths](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#paths)
 
 ## Try the 2.3 workbench
 
-In a clean [2.3 checkout with presets](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143) with CPython 3.13–3.15, run these commands from the repository root in a fresh virtual environment. The stable installation below uses 2.2.1.
+Install the package in a fresh virtual environment with CPython 3.13–3.15.
 
 ```sh
-python -m pip install ".[terminal-png,fuzzy]"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
 python -m pricegenerator.workbench --preview png
 ```
 
@@ -38,28 +38,25 @@ python -m pricegenerator.workbench --preview png
 
 Python is the default for `regime_v2` and `regime_v3`. For PCG64 pass `--rng-engine pcg64` to `generate` or `monte-carlo`. Save `{"rng_engine":"pcg64"}` as `fast.json` and use `--config fast.json` in either command or the workbench. Explicit CLI flags override JSON. In Python set `GenerationConfig(rng_engine="pcg64")`. The same seed gives a different stream when you switch engines. Keep the manifest for replay.
 
-[Terminal tour](https://fuzzy-technologies.com/PriceGenerator/en/preview-2-3/) · [2.3 release draft](https://fuzzy-technologies.com/PriceGenerator/en/release-2-3/) · [Linux and Windows benchmark](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark)
+[Terminal tour](https://fuzzy-technologies.com/PriceGenerator/en/preview-2-3/) · [PriceGenerator 2.3.308](https://fuzzy-technologies.com/PriceGenerator/en/release-2-3/) · [Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Linux and Windows benchmark](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark)
 
 **Prompt for a coding agent**
 
-> In a fresh directory, use the installed PriceGenerator 2.3 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
+> In a fresh directory, use the installed PriceGenerator 2.3.308 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
 
 ## Install
 
-PriceGenerator 2.3 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
+PriceGenerator 2.3.308 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
 
-[PriceGenerator 2.2.1 on PyPI](https://pypi.org/project/pricegenerator/2.2.1/)
-
-PriceGenerator 2.2.1 supports CPython 3.10–3.15.
+The base [PriceGenerator 2.3.308 package](https://pypi.org/project/pricegenerator/2.3.308/) covers CSV, offline HTML and SVG. Add the `export` extra for direct PNG or JPEG output.
 
 ```bash
-python -m pip install pricegenerator==2.2.1
-python -m pip install 'pricegenerator[export]==2.2.1'  # Optional PNG/JPEG.
+python -m pip install pricegenerator==2.3.308
+python -m pip install "pricegenerator[export]==2.3.308"  # Optional PNG/JPEG.
 ```
 
-To work from a source checkout, run `python -m pip install .`.
-See [what's new in 2.2.1](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) or
-[find earlier builds on GitHub](https://github.com/Fuzzy-Technologies/PriceGenerator/releases).
+[PriceGenerator 2.2.1 on PyPI](https://pypi.org/project/pricegenerator/2.2.1/) · [What's new in 2.2.1](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) ·
+[Earlier builds on GitHub](https://github.com/Fuzzy-Technologies/PriceGenerator/releases).
 
 ## Generate and save
 
@@ -100,7 +97,7 @@ chart_path = Chart(prices, "chart.html", analysis=True, view=False)
 
 A manifest records full configuration, model/RNG/library identity, environment
 and separate scenario-identity and canonical-output fingerprints. Replay requires
-a matching environment by default; `strict_environment=False` still requires exact fingerprint equality.
+a matching environment by default. With `strict_environment=False`, replay still checks the exact fingerprints. Supported 2.2.1 manifests replay with the Python engine.
 Diagnostics and indicators do not mutate source data. Missing/domain-limited
 estimates include reasons, rather than fabricated finite values.
 
@@ -108,7 +105,7 @@ estimates include reasons, rather than fabricated finite values.
 Use `view=False` in batch jobs. SVG needs an explicit `.svg` destination; PNG and
 JPEG additionally need `[export]`. `analysis=True` explicitly attaches financial
 overlays and diagnostics. `DisplayChart(prices)` embeds HTML in a notebook;
-install `.[notebook]` if the host lacks notebook tooling. Charts contain one
+install `pricegenerator[notebook]==2.3.308` if the host lacks notebook tooling. Charts contain one
 translucent corporate wordmark in the price panel. See [chart guide](https://fuzzy-technologies.com/PriceGenerator/en/reference/#charts).
 
 ## Command line
@@ -169,4 +166,4 @@ Large-data adapters are `GenerateChunks` and `WriteCSVChunks`.
 
 [Repository](https://github.com/Fuzzy-Technologies/PriceGenerator) ·
 [Issues](https://github.com/Fuzzy-Technologies/PriceGenerator/issues) ·
-[Apache-2.0 license](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/LICENSE) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/)
+[Apache-2.0 license](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/LICENSE) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/)

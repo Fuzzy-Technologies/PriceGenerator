@@ -68,7 +68,7 @@ The Python calibration API fits selected training moments and can score a later 
 ## Source and verification
 {: #development }
 
-Browse the [Python API reference for PriceGenerator 2.2.1](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/). Each entry gives the calling signature and explains the inputs, the result and any market conventions that affect interpretation. For example, [RunEnsemble](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/monte-carlo/#monte_carlo.RunEnsemble) describes how closing prices are combined across simulated paths. [Migrate an existing script](https://fuzzy-technologies.com/PriceGenerator/en/migration/).
+Browse the [Python API reference for PriceGenerator 2.3.308](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/en/). Each entry gives the calling signature and explains the inputs, the result and any market conventions that affect interpretation. For example, [RunEnsemble](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/en/monte-carlo/#monte_carlo.RunEnsemble) describes how closing prices are combined across simulated paths. [Migrate an existing script](https://fuzzy-technologies.com/PriceGenerator/en/migration/).
 
 
 ## Validation and release checks
@@ -77,6 +77,6 @@ Check the CSV structure, distributions and time dependence separately. Agreement
 
 ## Packaging and installation
 {: #packaging }
-The project builds a wheel and a source distribution and verifies clean installs before the approved PyPI publication. The release tag records the source commit. Install the base package for offline HTML and SVG or add the export extra for PNG and JPEG.
+The project builds a wheel and a source distribution and verifies clean installs before the approved PyPI publication. The release tag records the source commit. Use `python -m pip install pricegenerator==2.3.308` for offline HTML and SVG. For direct PNG and JPEG export, install `"pricegenerator[export]==2.3.308"`.
 
 [Русский](../ru/reference.md)

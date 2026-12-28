@@ -66,6 +66,8 @@ def test_PublicGuidesKeepTheReadersLanguage():
 
     from markdown_it import MarkdownIt
 
+    from tools.api_reference import VERSION
+
     root = Path(__file__).resolve().parents[1]
     content = root / "docs" / "site" / "content"
     sources = [*content.glob("*/*.md"), *(root / "docs").glob("release-2-2*.md")]
@@ -108,7 +110,8 @@ def test_PublicGuidesKeepTheReadersLanguage():
                     continue
 
                 if path.startswith("/api/"):
-                    assert path.startswith(f"/api/2.2.1/{lang.lower()}/"), (page, path)
+                    edition = "2.2.1" if route.endswith("/release-2-2/") else VERSION
+                    assert path.startswith(f"/api/{edition}/{lang.lower()}/"), (page, path)
                     assert (root / path.lstrip("/") / "index.html").is_file(), (page, path)
                     continue
 

@@ -9,7 +9,17 @@ import json
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-from api_reference import LOCALES, PREVIEW_CATALOG, ROOT, STABLE_CATALOG, VERSION, PreviewRevision, PreviewRoot
+from api_reference import (
+    ARCHIVE_VERSION,
+    LOCALES,
+    PREVIEW_CATALOG,
+    ROOT,
+    VERSION,
+    CatalogPath,
+    PreviewRevision,
+    PreviewRoot,
+    ReadCopy,
+)
 
 
 ORIGIN = "https://fuzzy-technologies.com"
@@ -69,10 +79,27 @@ class Page(HTMLParser):
 
 
 def CheckSite(site: Path, preview_source: Path | None = None) -> None:
+    """Check both published editions or the staged development preview."""
+
+    if preview_source is not None:
+        catalog = json.loads((preview_source / PREVIEW_CATALOG).read_text(encoding="utf-8"))
+        CheckEdition(site, catalog, revision=PreviewRevision())
+
+        return
+
+    for version in (VERSION, ARCHIVE_VERSION):
+        catalog = json.loads((ROOT / CatalogPath(version)).read_text(encoding="utf-8"))
+        CheckEdition(site, catalog)
+
+
+def CheckEdition(site: Path, catalog: dict, *, revision: str = "") -> None:
     """Check all locale surfaces and resolve every link and fragment on each reference page."""
+
     cache = {}
 
     def Read(route: str) -> Page:
+        """Resolve one generated HTML page and cache its parsed links."""
+
         if route not in cache:
             path = site / unquote(route).removeprefix(BASE).lstrip("/")
             if path.is_dir():
@@ -80,20 +107,17 @@ def CheckSite(site: Path, preview_source: Path | None = None) -> None:
             cache[route] = Page(path)
         return cache[route]
 
-    route_root = f"/api/{VERSION}/"
-    revision = ""
+    version = catalog["version"]
+    route_root = PreviewRoot(version) if revision else f"/api/{version}/"
+    source_ref = revision or f"v{version}"
+    latest = version == VERSION
+    copies = ReadCopy(catalog)
 
-    if preview_source is None:
-        catalog = json.loads((ROOT / STABLE_CATALOG).read_text(encoding="utf-8"))
-        default_api = f"{ORIGIN}{BASE}{route_root}en/"
+    if not revision:
+        aliases = ("/api/", "/api/latest/", route_root) if latest else (route_root,)
 
-        for alias in ("/api/", "/api/latest/", route_root):
-            assert Read(BASE + alias).canonical == default_api, alias
-
-    else:
-        catalog = json.loads((preview_source / PREVIEW_CATALOG).read_text(encoding="utf-8"))
-        route_root = PreviewRoot(catalog["version"])
-        revision = PreviewRevision()
+        for alias in aliases:
+            assert Read(BASE + alias).canonical == f"{ORIGIN}{BASE}{route_root}en/", alias
 
     seen_links = set()
     pages = 0
@@ -108,27 +132,49 @@ def CheckSite(site: Path, preview_source: Path | None = None) -> None:
             assert page.locales == switches, route
             assert page.alternates == {lang: ORIGIN + path for lang, path in switches.items()}, route
 
-            if not revision:
+            if latest:
                 assert Read(route.replace(route_root, "/api/latest/")).canonical == ORIGIN + route, route
 
+            if not revision:
+                other_version = ARCHIVE_VERSION if latest else VERSION
+                assert f"{BASE}/api/{other_version}/{language}/" in page.links, route
+
             assert not [key for key, count in page.ids.items() if count > 1], route
-            expected_summaries = sum(1 + len(m["entries"]) for m in catalog["modules"].values() if m["topic"] == topic)
-            assert len(page.descriptions) == expected_summaries, route
-            assert all(value.strip() for value in page.definitions + page.descriptions), f"Missing translation in {route}"
+            descriptions, definitions = [], []
+
             for group in catalog["topics"]:
                 assert root + group + "/" in page.links, f"Missing {group} in {route}"
-            for mod, module in catalog["modules"].items():
-                if module["topic"] == topic:
-                    keys = [entry["key"] for entry in module["entries"]]
-                    keys.extend(mod + "." + const["name"] for const in module["constants"])
-                    assert all(key in page.ids for key in keys), f"Missing declaration in {route} ({mod})"
 
-                    if revision:
-                        source = f"https://github.com/Fuzzy-Technologies/PriceGenerator/blob/{revision}/pricegenerator/{module['file']}"
-                        declarations = (*module["entries"], *module["constants"])
-                        assert all(f"{source}#L{entry['line']}" in page.links for entry in declarations), (
-                            f"Missing draft source links in {route} ({mod})"
-                        )
+            for mod, module in catalog["modules"].items():
+                if module["topic"] != topic:
+                    continue
+
+                copy = copies[module["domain"]]
+                descriptions.append(copy["modules"][mod][language])
+
+                for entry in module["entries"]:
+                    key = entry["key"]
+                    assert key in page.ids, f"Missing declaration {key} in {route}"
+                    descriptions.append(copy["symbols"][key][language])
+
+                    for term in entry["terms"]:
+                        terms = copy["terms"]
+                        definitions.append(terms.get(f"{key}.{term}", terms.get(term))[language])
+
+                for constant in module["constants"]:
+                    key = f"{mod}.{constant['name']}"
+                    assert key in page.ids, f"Missing declaration {key} in {route}"
+                    definitions.append(copy["symbols"][key][language])
+
+                source = f"https://github.com/Fuzzy-Technologies/PriceGenerator/blob/{source_ref}/pricegenerator/{module['file']}"
+                declarations = (*module["entries"], *module["constants"])
+                assert all(f"{source}#L{entry['line']}" in page.links for entry in declarations), (
+                    f"Missing source links in {route} ({mod})"
+                )
+
+            assert page.descriptions == descriptions, f"Wrong API descriptions in {route}"
+            assert page.definitions == definitions, f"Wrong API definitions in {route}"
+
             for link in page.links:
                 target = urlsplit(urljoin(ORIGIN + route, link))
                 if target.netloc == "fuzzy-technologies.com" and target.path.startswith(BASE + "/"):
@@ -139,7 +185,7 @@ def CheckSite(site: Path, preview_source: Path | None = None) -> None:
         target = Read(route)
         if fragment:
             assert unquote(fragment) in target.ids, f"Broken target: {route}#{fragment}"
-    print(f"Verified {pages} reference pages and {len(seen_links)} distinct internal link destinations.")
+    print(f"Verified {version}: {pages} reference pages and {len(seen_links)} distinct internal link destinations.")
 
 
 if __name__ == "__main__":
