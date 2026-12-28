@@ -9,7 +9,7 @@ python -m pip install "./pricegenerator-2.3.0.dev1-py3-none-any.whl[terminal]"
 python -m pricegenerator.workbench
 ```
 
-When switching development builds, load the saved preset with **F6** and use **F3** with a new output prefix. Keep the original package and environment to replay an older development manifest exactly.
+When switching development builds, load the saved preset with **F6**, change **Output prefix** to an unused name and press **F3**. Keep the original package and environment to replay an older development manifest exactly.
 
 The workbench runs offline and writes local files. The standard `pricegenerator` command supports batch jobs with a core-only install. This experiment uses Textual 8.2.8. It adapts the persistent cyan wordmark and scope strip, rules and focus cues, green and violet data, keyboard strip, and responsive help from TKSBrokerAPI 2.3. [Walkthrough and screenshots](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/315#issuecomment-7801759489) · [Portfolio and depth view](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/330#issuecomment-7781057755) · [Layout source #501](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/3922bbe8b0cc097b293f23f643bc0d90d7849388/tksbrokerapi/terminal_layout.py) · [Table source #508](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/7e80bbf41e38c4256c0bc249f12621ab5a22f052/tksbrokerapi/terminal_tables.py)
 

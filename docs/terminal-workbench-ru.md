@@ -9,7 +9,7 @@ python -m pip install "./pricegenerator-2.3.0.dev1-py3-none-any.whl[terminal]"
 python -m pricegenerator.workbench
 ```
 
-При смене dev-версии откройте сохранённый пресет с помощью **F6** и нажмите **F3** с новым именем файла. Для точного повтора старого манифеста сохраните исходную версию пакета и окружение.
+При смене dev-версии откройте сохранённый пресет с помощью **F6**, задайте новый префикс выходных файлов в поле **Output prefix** и нажмите **F3**. Для точного повтора старого манифеста сохраните исходную версию пакета и окружение.
 
 Интерфейс работает офлайн и сохраняет файлы локально. Стандартная команда `pricegenerator` поддерживает пакетную обработку в базовой установке. Эксперимент использует Textual 8.2.8. От TKSBrokerAPI 2.3 взяты постоянная строка режима с голубым названием, линии и выделение фокуса, контрастные зелёные и фиолетовые данные, цветная панель клавиш и адаптивная справка. Версии источников закреплены в ссылках. [Обзор и скриншоты](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/315#issuecomment-7801759489) · [Экран портфеля и стакана](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/330#issuecomment-7781057755) · [Разметка #501](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/3922bbe8b0cc097b293f23f643bc0d90d7849388/tksbrokerapi/terminal_layout.py) · [Таблицы #508](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/7e80bbf41e38c4256c0bc249f12621ab5a22f052/tksbrokerapi/terminal_tables.py)
 
