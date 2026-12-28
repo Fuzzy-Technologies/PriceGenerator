@@ -73,6 +73,12 @@ print(candles.head())</code></pre>
     {% assign key = mod_id | append: '.' | append: constant.name %}{% assign description = override.symbols[key] | default: copy.symbols[key] %}<dt id="{{ key }}"><a href="{{ source }}#L{{ constant.line }}"><code>{{ constant.name }}</code></a>{% if constant.value != empty %} <code>= {{ constant.value | escape }}</code>{% endif %}</dt>{% if description %}<dd>{{ description[lang] | escape }}</dd>{% endif %}{% endfor %}</dl>{% endunless %}
     </section>
   {% endif %}{% endfor %}
+  {% if catalog.version == site.data.api_releases.current and site.data.api_releases.archived_symbols[topic] %}
+  <h2>{{ words.archive }} {{ site.data.api_releases.archive }}</h2>
+  <ul>{% for symbol in site.data.api_releases.archived_symbols[topic] %}
+    <li id="{{ symbol }}"><a href="{% include api_url.html locale=lang version=site.data.api_releases.archive topic=topic %}#{{ symbol }}"><code>{{ symbol }}</code></a></li>
+  {% endfor %}</ul>
+  {% endif %}
   {% endif %}
 </div></div>
 <template id="api-search-data">

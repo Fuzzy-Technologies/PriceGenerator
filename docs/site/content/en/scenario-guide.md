@@ -78,7 +78,7 @@ and the level can grow with the absolute realized return. Historical
 quantities in imported CSVs retain their values. A synthetic count does not
 measure actual ticks, trades, or traded assets. See the [model specification](https://fuzzy-technologies.com/PriceGenerator/en/scenario-guide/)
 for draw order, exact formulas and boundary rules, and the
-[scripted numerical tests](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/tests/test_regime_v2_oracles.py)
+[scripted numerical tests](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/tests/test_regime_v2_oracles.py)
 for hand-derived cases.
 
 ## Choose a random engine
@@ -146,10 +146,10 @@ provenance for its separate 120-candle fixture.
 
 ## Market Stress
 
-From the PriceGenerator 2.3 checkout, install the fuzzy extra on Python 3.13–3.15 and create a deterministic offline chart.
+In your Python 3.13–3.15 virtual environment, install the fuzzy extra and create a reproducible offline chart.
 
 ```sh
-python -m pip install '.[fuzzy]'
+python -m pip install "pricegenerator[fuzzy]==2.3.308"
 python -m pricegenerator generate --seed 42 --horizon 128 --start 2026-01-01T00:00:00Z --timeframe-seconds 3600 --output prices.csv
 python -m pricegenerator chart prices.csv --output stress.html --no-view
 ```
@@ -209,7 +209,7 @@ The default model supports controlled tests of OHLCV consumers and stress
 scenarios. It has no order book, spread, execution model or exchange
 calendar. Its output cannot establish forecast skill or strategy returns.
 
-Build the [public Python API reference](https://fuzzy-technologies.com/PriceGenerator/en/reference/#development)
-from the same checkout to inspect the root exports and their signatures.
+Browse the [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/en/)
+for available imports and signatures.
 
 [Русский](../ru/scenario-guide.md)

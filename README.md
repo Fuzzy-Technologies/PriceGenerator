@@ -21,7 +21,7 @@ The [English product site](https://fuzzy-technologies.com/PriceGenerator/) has t
 
 On hourly Bitstamp BTC/USD, all 16 fitted runs met the stated tolerances for return volatility and mean volume on the following month. Fitted volume stayed constant, while observed volume varied with the size of price movements.
 
-**Generation speed.** On an AMD EPYC 9V74 running Linux, one Python process generated one million minute candles in **3.72 s**, or **8.59 s including a local CSV write**. These are medians of five runs of PyPI 2.2.1. [Benchmark and reproduction steps](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#performance) · [See and download all 32 example paths](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#paths)
+**Generation speed.** On a Windows laptop with an Intel Core i9-12900H, PCG64 generated one million minute candles in **0.82 s**, **3.78×** as fast as 2.2.1. Generating and writing the CSV took **4.72 s**. These are medians of five runs per configuration. [Compare three computers](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark) · [See and download all 32 example paths](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#paths)
 
 ## Try the 2.3 workbench
 
@@ -166,4 +166,4 @@ Large-data adapters are `GenerateChunks` and `WriteCSVChunks`.
 
 [Repository](https://github.com/Fuzzy-Technologies/PriceGenerator) ·
 [Issues](https://github.com/Fuzzy-Technologies/PriceGenerator/issues) ·
-[Apache-2.0 license](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/LICENSE) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/)
+[Apache-2.0 license](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/LICENSE) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/)

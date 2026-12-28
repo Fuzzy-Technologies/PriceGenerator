@@ -13,7 +13,7 @@ PriceGenerator генерирует котировки для тестирова
 - **Проверить стратегию при разном движении цены.** Смоделируйте 32 ряда при одинаковых настройках. Для каждого запустите свой тестер с теми же правилами входа и выхода. [Пример Монте-Карло](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#monte-carlo)
 - **Сравнить модель с рынком.** В примере BTC/USD модель настроили по сентябрьским торгам на Bitstamp и проверили на октябрьских. Все 16 прогонов уложились в допуски по волатильности и среднему часовому объёму. Но на бирже объём менялся от часа к часу, а в модели оставался постоянным. [Результаты эксперимента](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#bitstamp)
 
-**Скорость генерации.** На сервере с AMD EPYC 9V74 под Linux один процесс Python сгенерировал миллион минутных свечей за **3,72 с**. Вместе с записью в локальный CSV весь процесс занял **8,59 с**. Это медианы пяти запусков версии 2.2.1 с PyPI. [Как измеряли скорость](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#performance) · [Посмотреть и скачать все 32 траектории из примера](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#paths)
+**Скорость генерации.** На ноутбуке с Windows и Intel Core i9-12900H движок PCG64 сгенерировал миллион минутных свечей за **0,82 с**. Это в **3,78 раза** быстрее версии 2.2.1. Вместе с записью CSV потребовалось **4,72 с**. Здесь указаны медианы пяти запусков для каждого варианта. [Сравнить три компьютера](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#rng-benchmark) · [Посмотреть и скачать все 32 траектории из примера](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#paths)
 
 ## Попробуйте терминал 2.3
 
@@ -124,4 +124,4 @@ python -m pytest -q tests
 
 В Python доступны экспериментальные модули `pricegenerator.calibration`, `pricegenerator.evaluation`, `pricegenerator.extended_models` и `pricegenerator.registry` для оценки параметров, сравнения с историей и работы с другими моделями. Большие ряды можно генерировать и записывать по частям с помощью `GenerateChunks` и `WriteCSVChunks`.
 
-[Репозиторий](https://github.com/Fuzzy-Technologies/PriceGenerator) · [Задачи](https://github.com/Fuzzy-Technologies/PriceGenerator/issues) · [Лицензия Apache-2.0](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/LICENSE)
+[Репозиторий](https://github.com/Fuzzy-Technologies/PriceGenerator) · [Задачи](https://github.com/Fuzzy-Technologies/PriceGenerator/issues) · [Лицензия Apache-2.0](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/LICENSE)
