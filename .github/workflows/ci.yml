@@ -176,6 +176,11 @@ jobs:
             export PRICEGENERATOR_WORKBENCH_LONG=1
           fi
           python -I -m pytest -q --import-mode=importlib tests/test_workbench.py
+      - name: Check redirected comparison reports on Windows
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: "0"
+        run: python -m pytest -q tests/test_compare_market.py -k "RedirectedCli or CliRecords"
       - name: Exercise the optional PNG widget from the installed wheel
         shell: bash
         env:
