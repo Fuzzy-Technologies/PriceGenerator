@@ -12,6 +12,11 @@ from pathlib import Path
 from zipfile import ZipFile
 
 
+BUILD_OFFSET = 100
+SERIES = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+QUALITY_WORKFLOW = ".github/workflows/ci.yml"
+
+
 class ReleaseError(ValueError):
     """Describe a release invariant that must stop publication."""
 
@@ -35,6 +40,46 @@ def ReadVersion(path):
     raise ReleaseError("Canonical version literal is missing")
 
 
+def SourceSeries(source):
+    """Extract the major and minor components of an unnumbered checkout."""
+
+    if not isinstance(source, str) or not re.fullmatch(rf"{SERIES}\.0\.dev0", source):
+        raise ReleaseError("Expected the unnumbered X.Y.0.dev0 source version")
+
+    return source.removesuffix(".0.dev0")
+
+
+def BuildVersion(source, run_number, ref):
+    """Derive a package version from the quality workflow's run number and full Git ref."""
+
+    if not isinstance(run_number, (int, str)) or not re.fullmatch(r"[1-9][0-9]*", str(run_number)):
+        raise ReleaseError("Expected a positive decimal CI run number")
+
+    if not isinstance(ref, str) or not re.fullmatch(r"refs/(?:heads/\S+|pull/[1-9][0-9]*/merge)", ref):
+        raise ReleaseError("Expected a branch or pull request ref")
+
+    suffix = "" if ref == "refs/heads/master" else "dev"
+    return f"{SourceSeries(source)}.{suffix}{int(run_number) + BUILD_OFFSET}"
+
+
+def StampVersion(path, version):
+    """Replace only the unnumbered literal in a disposable build checkout."""
+
+    source = ReadVersion(path)
+    match = re.fullmatch(rf"{re.escape(SourceSeries(source))}\.(?:dev)?([1-9][0-9]*)", version)
+
+    if not match or int(match[1]) <= BUILD_OFFSET:
+        raise ReleaseError("Build version does not match the source series")
+
+    data = path.read_bytes()
+    literal = f'__version__ = "{source}"'.encode()
+
+    if data.count(literal) != 1:
+        raise ReleaseError("Expected exactly one canonical version assignment")
+
+    path.write_bytes(data.replace(literal, f'__version__ = "{version}"'.encode()))
+
+
 def CheckRef(tag, version, publish=False):
     """Require a matching version tag at the fetched master and checked-out commit."""
 
@@ -51,7 +96,7 @@ def CheckRef(tag, version, publish=False):
         raise ReleaseError("The 2.1.0 GitHub pre-release cannot be published to PyPI")
 
     if publish and (".dev" in version or "+" in version):
-        raise ReleaseError("Development and local versions cannot be published by this workflow")
+        raise ReleaseError("Development and local versions cannot be published from master")
 
     head = Git("rev-parse", "HEAD")
     master = Git("rev-parse", "refs/remotes/origin/master")
@@ -64,6 +109,30 @@ def CheckRef(tag, version, publish=False):
         raise ReleaseError("Source checkout contains tracked changes or nonignored untracked files")
 
     return head
+
+
+def CheckDevelopmentRef(request, version):
+    """Bind an explicit development publication request to the current clean develop commit."""
+
+    match = re.fullmatch(rf"{SERIES}\.dev([1-9][0-9]*)", version) if isinstance(version, str) else None
+
+    if not match or int(match[1]) <= BUILD_OFFSET:
+        raise ReleaseError("Expected a numbered X.Y.devN development build")
+
+    prefix = f"dev/{version}/"
+
+    if not isinstance(request, str) or not request.startswith(prefix) or not re.fullmatch(r"[a-f0-9]{40}", request[len(prefix):]):
+        raise ReleaseError("Development requests must specify dev/<exact-version>/<full-commit>")
+
+    commit = request[len(prefix):]
+
+    if Git("rev-parse", "HEAD") != commit or Git("rev-parse", "refs/remotes/origin/develop") != commit:
+        raise ReleaseError("Development request must match both HEAD and origin/develop")
+
+    if Git("status", "--porcelain"):
+        raise ReleaseError("Development checkout must be clean")
+
+    return commit
 
 
 def CheckArtifacts(directory, version):
@@ -107,7 +176,7 @@ def CheckArtifacts(directory, version):
 
         python_specs = {item.strip() for item in (package_metadata["Requires-Python"] or "").split(",")}
 
-        if python_specs != {">=3.10", "<3.16"}:
+        if python_specs != {">=3.13", "<3.16"}:
             raise ReleaseError("Artifact Python support differs from the verified matrix")
 
         requirements = " ".join(package_metadata.get_all("Requires-Dist", [])).lower()
@@ -118,11 +187,14 @@ def CheckArtifacts(directory, version):
     return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in archives}
 
 
-def CheckCI(pages, commit):
+def CheckedRuns(pages, commit, branch=None):
     """Require the latest quality and Canvas workflow runs for one exact commit."""
 
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ReleaseError("CI evidence requires an exact lowercase 40-character commit SHA")
+
+    if branch not in (None, "master", "develop"):
+        raise ReleaseError("CI evidence must identify a release branch")
 
     if isinstance(pages, dict):
         pages = [pages]
@@ -140,46 +212,92 @@ def CheckCI(pages, commit):
 
     evidence = {}
 
-    for path in (".github/workflows/ci.yml", ".github/workflows/chart-runtime.yml"):
+    for path in (QUALITY_WORKFLOW, ".github/workflows/chart-runtime.yml"):
         candidates = [run for run in runs if isinstance(run, dict) and run.get("path") == path and run.get("head_sha") == commit]
+
+        if branch is not None:
+            candidates = [run for run in candidates if run.get("event") == "push" and run.get("head_branch") == branch]
 
         if not candidates:
             raise ReleaseError(f"Missing CI evidence for {path} at {commit}; run the quality and chart runtime gates first")
 
-        try:
-            latest = max(candidates, key=lambda run: (int(run["run_number"]), int(run.get("run_attempt", 1))))
+        for run in candidates:
+            for value in (run.get("run_number"), run.get("run_attempt", 1)):
+                if type(value) is not int or value < 1:
+                    raise ReleaseError(f"Malformed CI run identity for {path}")
 
-        except (KeyError, TypeError, ValueError) as error:
-            raise ReleaseError(f"Malformed CI run identity for {path}") from error
+        latest = max(candidates, key=lambda run: (run["run_number"], run.get("run_attempt", 1)))
 
         if latest.get("status") != "completed" or latest.get("conclusion") != "success":
             raise ReleaseError(f"Latest CI run for {path} at {commit} is not completed successfully: "
                                f"{latest.get('status')}/{latest.get('conclusion')}")
 
-        evidence[path] = latest.get("html_url", "success")
+        evidence[path] = latest
 
     return evidence
 
 
+def CheckCI(pages, commit, branch=None):
+    """Return evidence links for the quality and chart gates."""
+
+    return {path: run.get("html_url", "success") for path, run in CheckedRuns(pages, commit, branch).items()}
+
+
+def PrepareRelease(path, pages, commit, branch, tag=None, development=None, publish=False):
+    """Bind the clean branch tip and requested version to its successful push before stamping."""
+
+    if (tag is None) == (development is None) or branch != ("master" if tag is not None else "develop"):
+        raise ReleaseError("Expected a stable tag on master or a development request on develop")
+
+    runs = CheckedRuns(pages, commit, branch)
+    run_number = runs[QUALITY_WORKFLOW]["run_number"]
+    version = BuildVersion(ReadVersion(path), run_number, f"refs/heads/{branch}")
+    head = CheckRef(tag, version, publish) if tag is not None else CheckDevelopmentRef(development, version)
+
+    if head != commit:
+        raise ReleaseError("CI evidence belongs to a different commit")
+
+    StampVersion(path, version)
+    return {"version": version, "commit": head, "run_number": run_number,
+            "ci": {name: run.get("html_url", "success") for name, run in runs.items()}}
+
+
 def Main():
-    """Run read-only release checks and optionally record artifact hashes."""
+    """Prepare a numbered checkout or verify already built artifacts."""
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--tag")
+    target.add_argument("--development")
+    target.add_argument("--build-number")
+    target.add_argument("--artifacts", type=Path)
+    parser.add_argument("--build-ref")
     parser.add_argument("--publish", action="store_true")
-    parser.add_argument("--artifacts", type=Path)
     parser.add_argument("--ci-runs", type=Path)
     parser.add_argument("--commit")
+    parser.add_argument("--branch", choices=("master", "develop"))
     parser.add_argument("--version-file", type=Path, default=Path("pricegenerator/_version.py"))
     arguments = parser.parse_args()
     version = ReadVersion(arguments.version_file)
     evidence = {"version": version}
 
-    if arguments.tag:
-        evidence["commit"] = CheckRef(arguments.tag, version, arguments.publish)
+    if arguments.publish and arguments.tag is None and arguments.development is None:
+        parser.error("--publish requires an explicit target")
 
-    if arguments.ci_runs:
-        evidence["ci"] = CheckCI(json.loads(arguments.ci_runs.read_text(encoding="utf-8")), arguments.commit or "")
+    if arguments.build_number is not None:
+        version = BuildVersion(version, arguments.build_number, arguments.build_ref)
+        StampVersion(arguments.version_file, version)
+        evidence = {"version": version}
+
+    elif arguments.development is not None or arguments.tag is not None:
+        if not arguments.ci_runs or not arguments.commit or not arguments.branch:
+            parser.error("release targets require --ci-runs, --commit and --branch")
+
+        evidence = PrepareRelease(arguments.version_file, json.loads(arguments.ci_runs.read_text(encoding="utf-8")),
+                                  arguments.commit, arguments.branch, arguments.tag, arguments.development, arguments.publish)
+
+    elif arguments.ci_runs:
+        evidence["ci"] = CheckCI(json.loads(arguments.ci_runs.read_text(encoding="utf-8")), arguments.commit or "", arguments.branch)
 
     if arguments.artifacts:
         hashes = CheckArtifacts(arguments.artifacts, version)

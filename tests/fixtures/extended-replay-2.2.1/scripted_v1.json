@@ -1,0 +1,44 @@
+{
+  "config": {
+    "count": 11,
+    "drift": 0.0,
+    "initial_price": 32.0,
+    "start": "2024-01-01T21:34:05.123456789+00:00",
+    "steps": [
+      {
+        "drift": null,
+        "index": 0,
+        "log_jump": -0.6931471805599453,
+        "volume": null
+      },
+      {
+        "drift": 0.6931471805599453,
+        "index": 3,
+        "log_jump": 0.0,
+        "volume": 0
+      },
+      {
+        "drift": 0,
+        "index": 6,
+        "log_jump": -0.6931471805599453,
+        "volume": 13.25
+      }
+    ],
+    "timeframe_seconds": 7,
+    "volume": 10.5,
+    "wick_fraction": 0.125
+  },
+  "environment": {
+    "implementation": "CPython",
+    "numpy": "2.3.5",
+    "pandas": "2.3.3",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.14.11"
+  },
+  "library_version": "2.2.1",
+  "manifest_version": 1,
+  "model": "scripted_v1",
+  "model_version": 1,
+  "output_fingerprint": "d24c840533e341e9f0560d99b1da5bf001bce3fb8f32eb306442245140b61490",
+  "rng": "none"
+}

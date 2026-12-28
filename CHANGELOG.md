@@ -4,6 +4,11 @@
 [Documentation](https://fuzzy-technologies.com/PriceGenerator/) ·
 [Release procedure](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/develop/docs/releasing.md)
 
+## 2.3.311
+
+- PriceGenerator 2.3.311 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
+- Select PCG64 for reproducible generation or keep the default Python engine. Stream large scenarios and ensembles, preview candles in the optional terminal and switch between Market Stress and Bulls/Bears on offline charts. [PriceGenerator 2.3.311](https://fuzzy-technologies.com/PriceGenerator/en/release-2-3/) · [Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4)
+
 ## 2.2.1
 
 - Open the project website, quick start, candle model, examples and release guide in English, Russian or Simplified Chinese. Published guide links preserve the chosen language.

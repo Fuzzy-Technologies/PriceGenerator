@@ -3,8 +3,9 @@
 `Generate(GenerationConfig(...))` returns a new canonical OHLCV DataFrame. The
 configuration is frozen, JSON serializable through `ToDict`/`FromDict`, and has
 fixed defaults: seed zero and 2000-01-01 00:00 UTC. Construction and generation
-neither draw from nor seed the process-global RNG. Each call owns a fresh
-`random.Random(seed)` MT19937 engine, including its Gaussian cache.
+leave process-global random state untouched. Each call owns a fresh RNG selected
+by `rng_engine`. The default `python` uses `random.Random(seed)` MT19937,
+including its Gaussian cache. Select `pcg64` to use NumPy PCG64.
 
 ## Declared stochastic semantics
 
@@ -59,7 +60,7 @@ models use the same random draws and produce identical timestamps and OHLC
 for the same configuration within their shared domain.
 
 Configurations reject nonfinite inputs, naive timestamps, unknown model names,
-timestamps finer than microseconds, invalid domains, horizons outside 1–1,000,000, and timestamps outside
+timestamps finer than microseconds, invalid domains, nonpositive horizons, and timestamps outside
 1678–2262 UTC. Prices and continuous-model volume bases/bounds lie in the positive
 binary64-safe range 1e-100–1e100. Volatility and volume sigma are limited to 0–2, regime scale to
 1–100, shock/wick scales to 0–100, coupling to 0–10, and drift to -2–2. These are
@@ -67,14 +68,39 @@ numerical admission limits, not empirical market estimates.
 
 ## Exact replay contract
 
-Both model IDs fix the draw order: regime uniform, Gaussian return, shock
-uniform, Gaussian shock, upper-tail uniform and Gaussian wick, lower-tail uniform
-and Gaussian wick, then Gaussian volume innovation. Inactive events still consume
-their prescribed draws. Changed stochastic formulas or random consumption require
-a new model identifier.
+Both regime models assign four uniform and five Gaussian draws to each bar.
+The `regime-python-interleaved-v1` scheme consumes them in the 2.2.1 order:
+regime uniform, Gaussian return, shock uniform, Gaussian shock, upper-tail
+uniform and Gaussian wick, lower-tail uniform and Gaussian wick, then Gaussian
+volume innovation. Inactive events still consume their prescribed draws.
+The `regime-pcg64-split-streams-v1` scheme uses two PCG64 generators initialized
+from the first and second children of the same NumPy `SeedSequence`. Its entropy
+is `abs(seed)`, with `spawn_key=(1,)` for negative seeds and an empty key
+otherwise. The first generator assigns four `random` uniforms per bar in regime,
+shock, upper-tail, lower-tail order. The second assigns five `standard_normal`
+variates per bar in return, shock, upper wick, lower wick, volume order.
+Changed stochastic formulas require a new model identifier. Changed draw
+assignment requires a new scheme identifier.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+config = GenerationConfig(seed=0, horizon=120, timeframe_seconds=60, rng_engine="pcg64")
+prices = Generate(config)
+```
+
+```sh
+python -m pricegenerator generate --seed 0 --horizon 120 --timeframe-seconds 60 --rng-engine pcg64 --output prices.csv --manifest scenario.json
+python -m pricegenerator monte-carlo --seed 0 --horizon 120 --timeframe-seconds 60 --paths 4 --rng-engine pcg64 --output ensemble.json --manifest ensemble-manifest.json
+```
+
+JSON configuration uses the same `rng_engine` field. An explicit CLI flag
+overrides the JSON value. Each engine repeats its own seeded results across
+chunk sizes and worker counts. The `python` engine preserves 2.2.1 candle
+sequences. A PCG64 run uses a different sequence for the same seed.
 
 `CreateManifest(config, data=None, metadata=None)` records complete inputs, seed,
-model, private RNG identity, library version, Python implementation/version,
+model, private RNG identity and draw scheme, library version, Python implementation/version,
 platform, pandas/NumPy versions, optional JSON provenance, and two SHA-256 hashes.
 `scenario_fingerprint` identifies the complete deterministic inputs plus an
 optional fitted `profile_reference`; `fingerprint` identifies canonical output.
@@ -86,6 +112,9 @@ UTC nanosecond integers and `float.hex` binary64 values in a versioned compact J
 row stream; the incidental pandas index is excluded.
 
 `Replay(manifest)` requires matching environment and library identity by default.
+The version-one 2.2.1 single-path and ensemble manifests use the original
+Python draw scheme. Replay verifies them with their original schema, identity
+and output fingerprints, including their recorded environment.
 `strict_environment=False` explicitly permits a different environment while still
 requiring both the original scenario identity hash and exact output hash. The
 recorded environment remains immutable; only the execution environment may differ.

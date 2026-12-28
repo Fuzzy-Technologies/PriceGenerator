@@ -39,7 +39,7 @@ jobs:
       - name: Execute actual ECharts model and native Canvas export gates
         run: |
           mkdir -p ci-reports
-          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=ci-reports/chart-runtime.xml tests/javascript/test_interactive_charts.cjs tests/javascript/test_interactive_canvas.cjs
+          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=ci-reports/chart-runtime.xml tests/javascript/test_interactive_charts.cjs tests/javascript/test_interactive_canvas.cjs tests/javascript/test_multiscale_study.cjs
       - name: Retain runtime test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

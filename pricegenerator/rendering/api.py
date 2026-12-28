@@ -68,7 +68,8 @@ def Chart(
     """Save HTML by default and open it; static formats need an explicit path.
 
     Set view=False for batch use. SVG uses only the standard library; PNG/JPEG
-    require pricegenerator[export]. Analytics are opt-in for DataFrame input.
+    require pricegenerator[export]. Price analytics are opt-in for DataFrame
+    input. Interactive HTML shows Market Stress when the fuzzy extra is available.
     """
 
     if view is not None and not isinstance(view, bool):
@@ -97,7 +98,7 @@ def Chart(
         if selected == "html":
             from .interactive import SaveInteractive
 
-            SaveInteractive(spec, output_path)
+            SaveInteractive(spec, output_path, market_stress=True)
 
         elif selected == "svg":
             from .static import SaveSVG

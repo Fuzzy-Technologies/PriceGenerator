@@ -9,18 +9,63 @@ redirect_from:
 ---
 # Reproduce a synthetic OHLCV scenario
 
-[Scientific guide](https://fuzzy-technologies.com/PriceGenerator/en/scenario-guide/) · [What's new in 2.2.1](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/)
+[Install](#install) · [Scientific guide](https://fuzzy-technologies.com/PriceGenerator/en/scenario-guide/) · [PriceGenerator 2.3.311](release-2-3.md)
 
 Generate a seeded series, replay it from a manifest, and render it without
 opening a browser. Use this fixture for software tests and controlled
 experiments. Its timestamps are synthetic, and its prices reflect the
 configured model assumptions.
 
-## Install PriceGenerator 2.2.1
+PriceGenerator 2.3.311 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, [`pricegenerator==2.2.1`](https://pypi.org/project/pricegenerator/2.2.1/). [2.2.1 archive](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/)
+{: #install-pricegenerator-221 }
 
-[PriceGenerator 2.2.1 on PyPI](https://pypi.org/project/pricegenerator/2.2.1/)
+## Try 2.3 in the terminal
 
-Use CPython 3.10–3.15 and a fresh environment.
+Install the package in a fresh virtual environment with CPython 3.13–3.15.
+
+```sh
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.311"
+python -m pricegenerator.workbench --preview png
+```
+
+**Tab** to **RNG engine**, choose `pcg64` with **Enter** and the arrow keys, then press **F2**. **F3** saves CSV and a replay manifest. **F4** writes the offline chart. **F1** shows shortcuts and **Ctrl+Q** exits.
+
+**F5** saves your settings in `scenario.preset.json`. Change the seed, then press **F6** and **F2** to restore the preset and redraw the chart. You can also pass the preset to `generate --config`.
+
+[Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Terminal walkthrough](preview-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+
+### Choose PCG64
+
+Python is the default for `regime_v2` and `regime_v3`. For PCG64 pass `--rng-engine pcg64` to `generate` or `monte-carlo`. Save `{"rng_engine":"pcg64"}` as `fast.json` and use `--config fast.json` in either command or the workbench. Explicit CLI flags override JSON. In Python set `GenerationConfig(rng_engine="pcg64")`. The same seed gives a different stream when you switch engines. Keep the manifest for replay.
+
+```sh
+python -m pricegenerator generate --seed 42 --horizon 160 --start 2026-01-01T00:00:00Z --timeframe-seconds 60 --rng-engine pcg64 --output run.csv --manifest run.json
+python -m pricegenerator replay run.json --chunk-size 37 --output repeat.csv
+python -m pricegenerator chart run.csv --output run.html --no-view
+```
+
+Open `run.html` and switch from Market Stress to Bulls/Bears. For generation in memory, use the Python API.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+config = GenerationConfig(seed=42, horizon=1_000_000, timeframe_seconds=60, rng_engine="pcg64")
+candles = Generate(config)
+assert len(candles) == config.horizon
+```
+
+[Linux and Windows benchmark](experiments.md#rng-benchmark) · [PriceGenerator 2.3.311](release-2-3.md)
+
+### Prompt for a coding agent
+
+> In a fresh directory, use the installed PriceGenerator 2.3.311 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
+
+## Install PriceGenerator 2.3.311
+{: #install }
+
+[PriceGenerator 2.3.311 on PyPI](https://pypi.org/project/pricegenerator/2.3.311/)
+
+Use CPython 3.13–3.15 and a fresh environment.
 
 ```sh
 python -m venv .venv
@@ -28,10 +73,10 @@ python -m venv .venv
 
 Activate the environment with `. .venv/bin/activate` on POSIX or
 `.\.venv\Scripts\Activate.ps1` in Windows PowerShell. The version check
-should print `2.2.1`.
+should print `2.3.311`.
 
 ```sh
-python -m pip install pricegenerator==2.2.1
+python -m pip install pricegenerator==2.3.311
 python -m pip check
 python -I -c "from importlib.metadata import version; print(version('pricegenerator'))"
 mkdir pg-example
@@ -140,4 +185,4 @@ round-trip checks and strategy-tester settings belong to a separate integration
 test. Real-tick testing requires a separate tick history.
 [MQL5 guide to custom-symbol history](https://www.mql5.com/en/book/advanced/custom_symbols/custom_symbols_rates)
 
-[Русский](../ru/quick-start.md) · [简体中文](../zh-CN/quick-start.md)
+[Русский](../ru/quick-start.md)

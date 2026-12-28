@@ -9,7 +9,7 @@ redirect_from:
 ---
 # Synthetic OHLCV scenarios and their limits
 
-Start with the [2.2.1 quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) to create and open your first chart. [Release notes](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) · [Migration from earlier versions](https://fuzzy-technologies.com/PriceGenerator/en/migration/)
+Start with the [quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) to create and open your first chart. [Release notes](release-2-3.md) · [2.2.1 archive](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) · [Migration from earlier versions](https://fuzzy-technologies.com/PriceGenerator/en/migration/)
 
 ## Choose a first experiment
 
@@ -78,8 +78,31 @@ and the level can grow with the absolute realized return. Historical
 quantities in imported CSVs retain their values. A synthetic count does not
 measure actual ticks, trades, or traded assets. See the [model specification](https://fuzzy-technologies.com/PriceGenerator/en/scenario-guide/)
 for draw order, exact formulas and boundary rules, and the
-[scripted numerical tests](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.2.1/tests/test_regime_v2_oracles.py)
+[scripted numerical tests](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.311/tests/test_regime_v2_oracles.py)
 for hand-derived cases.
+
+## Choose a random engine
+
+Use `rng_engine="pcg64"` in `GenerationConfig` or `"rng_engine": "pcg64"`
+in JSON to select NumPy PCG64. The default `python` engine preserves seeded
+2.2.1 OHLCV sequences, including seed zero. The same seed selects a different
+sequence under PCG64. Each engine reproduces its own sequence across chunk
+sizes and worker counts in the same runtime environment.
+
+```python
+from pricegenerator import Generate, GenerationConfig
+
+prices = Generate(GenerationConfig(seed=0, horizon=120, timeframe_seconds=60, rng_engine="pcg64"))
+```
+
+```sh
+python -m pricegenerator generate --seed 0 --horizon 120 --timeframe-seconds 60 --rng-engine pcg64 --output prices.csv --manifest scenario.json
+python -m pricegenerator monte-carlo --seed 0 --horizon 120 --timeframe-seconds 60 --paths 4 --rng-engine pcg64 --output ensemble.json --manifest ensemble-manifest.json
+```
+
+The CLI flag takes precedence over the JSON field. Single-path and ensemble
+manifests record the selected engine and its draw scheme. Replay also supports
+2.2.1 manifests with their Python engine, recorded environment and fingerprints.
 
 ## Inspect the result and keep provenance
 
@@ -121,6 +144,50 @@ figures give their generation and transformation recipe. The
 [animated CLI demo](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) gives the commands and
 provenance for its separate 120-candle fixture.
 
+## Market Stress
+
+In your Python 3.13–3.15 virtual environment, install the fuzzy extra and create a reproducible offline chart.
+
+```sh
+python -m pip install "pricegenerator[fuzzy]==2.3.311"
+python -m pricegenerator generate --seed 42 --horizon 128 --start 2026-01-01T00:00:00Z --timeframe-seconds 3600 --output prices.csv
+python -m pricegenerator chart prices.csv --output stress.html --no-view
+```
+
+Open `stress.html`. **Market Stress** is the pane below price and above volume.
+Move the pointer over a candle to see its UTC time, score on a 0–1 scale and
+relative volatility and activity. The last 10 closed candles are compared with
+the preceding 50. Volatility uses mean intrabar high–low range and activity
+uses mean volume. Ratios of 1 mean the recent average equals its reference.
+With both ratios at or below 1 the score is 0.25. With both at or above 2 it is
+0.75. The tooltip keeps the observed ratios when the profile caps their input.
+
+The first 59 candles have no score. A zero reference also leaves its ratio
+and the score unavailable. Windows count recorded candles across gaps, and a
+zero measurement with a positive reference remains available. `Chart` and
+`DisplayChart` use the same default in HTML. In Python, `MarketStress` from
+`pricegenerator.fuzzy_diagnostics` returns the UTC-indexed score and ratios.
+
+### Bulls/Bears
+
+Select **Bulls/Bears** with the mouse or use Tab and Enter. The pane switches
+to one line on a scale from −1 to +1. Above zero, bulls dominate. Below zero,
+bears dominate. Zero is equilibrium. A gap means insufficient history.
+Select **Stress** to return to the original score. Both views keep the zoom
+range and the time of the last candle you inspected.
+
+The tooltip shows the balance of close-to-close moves and the balance of
+candle bodies. Each input divides the sum of signed moves by the sum of
+their magnitudes over the last 10 closed candles. A flat path contributes
+zero. The first 10 candles lack the preceding close. A session gap contributes
+to close-to-close moves, while bodies measure changes within candles.
+A steady climb and a steady decline can have identical Stress of 0.75 and
+opposite directional scores of +0.75 and −0.75. Conflicting inputs can cancel
+out. These values describe past candles.
+
+In Python, `DirectionalPressure` from `pricegenerator.fuzzy_diagnostics`
+returns `score`, `path_efficiency` and `body_balance` on a UTC index.
+
 ## Use research APIs with explicit assumptions
 
 - [Calibration, bootstrap and scripted stress](https://fuzzy-technologies.com/PriceGenerator/en/reference/#research)
@@ -142,7 +209,7 @@ The default model supports controlled tests of OHLCV consumers and stress
 scenarios. It has no order book, spread, execution model or exchange
 calendar. Its output cannot establish forecast skill or strategy returns.
 
-Build the [public Python API reference](https://fuzzy-technologies.com/PriceGenerator/en/reference/#development)
-from the same checkout to inspect the root exports and their signatures.
+Browse the [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/en/)
+for available imports and signatures.
 
-[Русский](../ru/scenario-guide.md) · [简体中文](../zh-CN/scenario-guide.md)
+[Русский](../ru/scenario-guide.md)

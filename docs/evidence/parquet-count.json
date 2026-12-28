@@ -1,0 +1,89 @@
+{
+  "environment": {
+    "python": "3.14.11",
+    "implementation": "CPython",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "pandas": "2.3.3",
+    "numpy": "2.3.5"
+  },
+  "pricegenerator": "2.3.0.dev0",
+  "pyarrow": "27.0.0",
+  "config": {
+    "seed": 42,
+    "horizon": 1000000,
+    "start": "2000-01-01T00:00:00+00:00",
+    "timeframe_seconds": 60,
+    "model": "regime_v3",
+    "initial_price": 100.0,
+    "price_floor": 1e-06,
+    "price_ceiling": 1000000000000.0,
+    "drift": 0.0,
+    "volatility": 0.01,
+    "regime_persistence": 0.95,
+    "regime_scale": 3.0,
+    "shock_probability": 0.01,
+    "shock_scale": 5.0,
+    "wick_scale": 0.5,
+    "wick_outlier_probability": 0.01,
+    "wick_outlier_scale": 5.0,
+    "volume_base": 1000.0,
+    "volume_sigma": 0.25,
+    "volume_return_coupling": 1.0,
+    "volume_persistence": 0.5,
+    "volume_ceiling": 1000000000000.0,
+    "rng_engine": "pcg64"
+  },
+  "parquet_version": "2.6",
+  "compression": "snappy",
+  "fingerprint": "44000d9353be5b608d93274e31f50e98bfa7e0e4363c2aa556736df7a12447a0",
+  "samples": [
+    {
+      "format": "csv",
+      "sha256": "a61af45f49057ced125efee482c9240fb756a11a163c06b5d1131f6ffa77ecd4",
+      "trial": 1,
+      "bytes": 112028930,
+      "write_seconds": 6.611771417999989,
+      "read_seconds": 11.681022141000085
+    },
+    {
+      "format": "parquet",
+      "sha256": "5f10028722fe9b91d15cc292f7a2fe1b3cfdc29650733ead891ea4778461a647",
+      "trial": 1,
+      "bytes": 42334365,
+      "write_seconds": 0.1540272540000842,
+      "read_seconds": 0.07603408199975092
+    },
+    {
+      "format": "parquet",
+      "sha256": "5f10028722fe9b91d15cc292f7a2fe1b3cfdc29650733ead891ea4778461a647",
+      "trial": 2,
+      "bytes": 42334365,
+      "write_seconds": 0.29443264699966676,
+      "read_seconds": 0.0917148339999585
+    },
+    {
+      "format": "csv",
+      "sha256": "a61af45f49057ced125efee482c9240fb756a11a163c06b5d1131f6ffa77ecd4",
+      "trial": 2,
+      "bytes": 112028930,
+      "write_seconds": 7.433942530000422,
+      "read_seconds": 12.375155972999892
+    },
+    {
+      "format": "csv",
+      "sha256": "a61af45f49057ced125efee482c9240fb756a11a163c06b5d1131f6ffa77ecd4",
+      "trial": 3,
+      "bytes": 112028930,
+      "write_seconds": 6.00295747500013,
+      "read_seconds": 10.394275878999906
+    },
+    {
+      "format": "parquet",
+      "sha256": "5f10028722fe9b91d15cc292f7a2fe1b3cfdc29650733ead891ea4778461a647",
+      "trial": 3,
+      "bytes": 42334365,
+      "write_seconds": 0.1616424249996271,
+      "read_seconds": 0.21623442800000703
+    }
+  ]
+}

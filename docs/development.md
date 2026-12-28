@@ -7,9 +7,13 @@ Use an isolated branch from `develop` and a PR back to `develop`; preserve nativ
 GitHub Task links, milestone, priority/effort and review evidence. Publication is
 a separate release operation.
 
+The [branch and build rules](releasing.md#branches-and-build-numbers) use the
+quality run number plus 100. Keep `X.Y.0.dev0` in the checkout. The release
+workflow reuses the exact push version from `develop` or `master`.
+
 ## Locked modern environment
 
-CPython 3.10–3.15 is the supported package window. Create one environment per
+CPython 3.13–3.15 is the supported package window. Create one environment per
 runtime when verifying support; installing on one version does not certify the
 others. From the repository:
 
@@ -21,7 +25,7 @@ python -m pip check
 python -m compileall -q pricegenerator tools tests
 ```
 
-`requirements.txt` installs the editable modern package with development/export
+`requirements.txt` installs the editable modern package with development/export/terminal
 extras under `requirements/modern.txt` constraints. Modern generation, analysis,
 indicators, SVG and offline HTML use no Bokeh, Jinja or TA backend. PNG/JPEG tests
 need the real `[export]` dependencies. Historical dependency locks and fixtures
@@ -63,28 +67,35 @@ It also checks source alignment for tables in all tracked Markdown files.
 Run `python tools/markdown_tables.py` to check alignment on its own, or
 `python tools/markdown_tables.py --write` to apply the same formatter locally.
 
-The shared gate also checks that each localized source route has English,
-Russian and Simplified Chinese pages, that each page links to the other
-translations and that relative Markdown link and image targets exist in the
-checkout. Run `python -m tools.documentation_links` on its own. External URLs
-and heading fragments are outside this source check.
+English is the original documentation and the default Pages language. Russian
+is the adaptation. The shared gate checks that every guide has English and
+Russian pages, that each page links to its counterpart and that relative
+Markdown link and image targets exist in the checkout. Run
+`python -m tools.documentation_links` on its own. External URLs and heading
+fragments are outside this source check.
 
 The source gate enforces coverage floors of 95% for the lifecycle parser and
 90% for the package, calculated from statements and branches. The PR workflow runs it on
 Linux for every supported Python and adds an isolated wheel/sdist smoke on
-Windows with Python 3.14 and 3.15. Require the relevant hosted quality checks and
+Windows with Python 3.14 and 3.15. After that Linux matrix passes, the protected
+checks for 3.10–3.12 verify the checksums of the artifacts built on 3.13 and
+require pip to reject the wheel for its Python version requirement on each
+retired interpreter. Require the relevant hosted quality checks and
 chart runtime check in branch protection/rulesets; committing a workflow does
 not configure those repository settings.
 
 ## Maintain the published Python API reference
 
-The [2.2.1 Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/)
+The [2.3.311 Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/en/)
 documents both the package-level imports and module-qualified APIs. The versioned URLs identify
 the release. The corresponding `/api/latest/` URLs follow the current edition.
+The [2.2.1 edition](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/) remains available for earlier installations.
 
-Edit the English, Russian and Simplified Chinese descriptions in `_data/api_copy/`.
-The catalog and routes are generated from the Python files at Git tag `v2.2.1`.
-Run the following from the repository root with the release tag available:
+Shared English and Russian descriptions live in `_data/api_copy/`. The current
+edition adds its versioned entries from `_data/api_2_3_311_copy.json`.
+The catalog and routes are generated from the Python files at Git tag `v2.3.311`.
+Before tagging, check the candidate with `python tools/api_reference.py --check --package pricegenerator`.
+After tagging, run these checks from the repository root with both release tags available.
 
 ```bash
 python tools/api_reference.py --check
@@ -93,9 +104,27 @@ python tools/check_api_site.py _site
 ```
 
 Run `python tools/api_reference.py` to regenerate the inventory and routes. The source quality gate checks translations and routes even in a shallow checkout.
-The last command checks the rendered pages and link targets. For a local view of the root
+The last command checks the rendered pages, language metadata and link targets.
+For a local view of the root
 exports in a development checkout, install `.[docs]`, run `python PDocBuilder.py` and
 open `build/docs-api/pricegenerator.html`.
+
+For a development API draft, stage a copy of the site outside the checkout.
+The preview uses the canonical development version and links to the checkout's
+commit, so the `pricegenerator/` sources must match `HEAD`.
+
+```bash
+preview=$(mktemp -d)
+mkdir "$preview/source"
+git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$preview/source"
+python tools/api_reference.py --preview "$preview/source"
+jekyll build --source "$preview/source" --destination "$preview/site"
+python tools/check_api_site.py "$preview/site" --preview "$preview/source"
+```
+
+Open the draft under `/api/preview/<edition>/en/` or switch to Russian from
+any reference page. The preview has its own routes. The approved release tag
+and release review determine when to update `/api/latest/`.
 
 ## Chart runtime gate
 

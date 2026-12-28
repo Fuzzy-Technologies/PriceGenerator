@@ -20,7 +20,7 @@ redirect_from:
 
 ## Если ваш проект на 1.4.93
 
-Создайте отдельное окружение CPython 3.10–3.15 для текущей версии. В Python создайте `GenerationConfig` и вызовите `Generate(config)`. В командной строке для генерации служит подкоманда `generate`. Прежний `seed` сам по себе не воспроизведёт свечи из 1.x, поскольку изменился алгоритм. Для нового ряда сохраните манифест.
+Создайте отдельное окружение CPython 3.13–3.15 для текущей версии. В Python создайте `GenerationConfig` и вызовите `Generate(config)`. В командной строке для генерации служит подкоманда `generate`. Прежний `seed` сам по себе не воспроизведёт свечи из 1.x, поскольку изменился алгоритм. Для нового ряда сохраните манифест.
 
 Чтобы открыть старые данные командами `validate` и `chart`, приведите CSV к формату `datetime,open,high,low,close,volume` и переведите время в UTC. [Формат CSV](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#csv) · [Настройки графиков](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#charts)
 
@@ -44,4 +44,4 @@ python -I -m pricegenerator chart prices.csv --output chart.svg --no-view
 
 В отчёте проверки должно быть 240 строк с минутным интервалом. В одном и том же окружении файлы `prices.csv` и `replay.csv` должны совпасть побайтно. Откройте `chart.html` и выберите **Bollinger bands**. Переключатели индикаторов добавляет флаг `--analysis`. В Python ему соответствует `analysis=True`. [Как выглядят команды и результат в версии 2.0 (GIF)](https://fuzzy-technologies.com/PriceGenerator/docs/assets/pricegenerator-cli-demo.gif)
 
-[English](../en/migrate-to-2-1.md) · [简体中文](../zh-CN/migrate-to-2-1.md)
+[English](../en/migrate-to-2-1.md)

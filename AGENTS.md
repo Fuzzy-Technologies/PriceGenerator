@@ -11,6 +11,9 @@ before changing code.
   authoritative. Link implemented Tasks explicitly in the PR body.
 - Keep independent streams in isolated branches. Avoid simultaneous ownership
   of shared metadata or workflow files.
+- Maintain the documentation, Pages site and Python API reference in English
+  and Russian. English is the original and default. Russian adapts the same
+  technical content and examples.
 - Follow the Python contract for new and modified code. Preserve legacy public
   names where compatibility requires them; do not reformat unrelated legacy code.
 - Run focused tests during implementation and the shared CI gate for integration.

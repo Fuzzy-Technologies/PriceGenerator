@@ -99,16 +99,50 @@ def test_EnsembleRejectsInvalidPathCounts(path_count) -> None:
         RunEnsemble(GenerationConfig(), path_count=path_count)
 
 
-def test_EnsembleRejectsUnsupportedConfigAndCandleBudget() -> None:
-    """Reject incompatible inputs and a valid shape beyond the total budget."""
+def test_EnsembleRejectsUnsupportedConfigAndInvalidChunks() -> None:
+    """Reject incompatible inputs and invalid memory bounds before allocation."""
 
     with pytest.raises(TypeError, match="GenerationConfig"):
         RunEnsemble({}, path_count=2)
 
-    oversized = GenerationConfig(horizon=monte_carlo.MAX_ENSEMBLE_CANDLES // 2 + 1)
+    for size in (True, 0, -1, 2.5):
+        with pytest.raises(ValueError, match="chunk_size"):
+            RunEnsemble(GenerationConfig(), path_count=2, chunk_size=size)
 
-    with pytest.raises(ValueError, match="total candles"):
-        RunEnsemble(oversized, path_count=2)
+
+@pytest.mark.parametrize("engine", ["python", "pcg64"])
+def test_ChunkedEnsembleMatchesMatrixAndCleansUp(engine, tmp_path, monkeypatch):
+    """Verify the running peak, path seeds and every quantile across partitions."""
+
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    config = GenerationConfig(seed=17, horizon=37, volatility=.12, rng_engine=engine)
+    full = RunEnsemble(config, path_count=5)
+    manifest = CreateEnsembleManifest(full)
+    assert ReplayEnsemble(manifest, chunk_size=7, workers=2) == full, "Worker blocks changed the exact report"
+    monkeypatch.setattr(monte_carlo, "_IN_MEMORY_CELLS", 23)
+    assert RunEnsemble(config, path_count=5, chunk_size=13) == full, "Quantile blocks changed the exact report"
+    assert not list(tmp_path.glob("pricegenerator-closes-*")), "Temporary path storage leaked"
+
+
+def test_EnsembleFailureRemovesTemporaryCloses(tmp_path, monkeypatch):
+    """Ensure a failed generation cannot leave partial matrices in temporary storage."""
+
+    import tempfile
+
+    def Fail(*args, **kwargs):
+        """Fail before finishing the first path."""
+
+        raise OSError("write failed")
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(monte_carlo, "GenerateChunks", Fail)
+
+    with pytest.raises(OSError, match="write failed"):
+        RunEnsemble(GenerationConfig(horizon=7), path_count=3, chunk_size=2)
+
+    assert not list(tmp_path.iterdir()), "An interrupted run left a temporary matrix"
 
 
 def test_ParallelReplayMatchesExactSerialReport() -> None:
@@ -145,7 +179,7 @@ def test_EnsembleReplayRejectsEditedInputsAndOutputs() -> None:
         ReplayEnsemble({**manifest, "output_fingerprint": "invalid"})
 
     with pytest.raises(ValueError, match="manifest_version"):
-        ReplayEnsemble({**manifest, "manifest_version": 2})
+        ReplayEnsemble({**manifest, "manifest_version": 3})
 
     with pytest.raises(ValueError, match="complete generation configuration"):
         ReplayEnsemble({**manifest, "configuration": {"seed": 0}})

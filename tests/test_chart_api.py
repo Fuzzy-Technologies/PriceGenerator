@@ -104,7 +104,7 @@ def test_OutputErrorsPropagateAndTemporaryFailureCleansUp(tmp_path, monkeypatch)
 
         return original(dir=tmp_path, prefix="temporary-", suffix=".html")
 
-    def Fail(*args):
+    def Fail(*args, **kwargs):
         """Represent an encoder failure after temporary allocation."""
 
         raise ValueError("encoder failed")

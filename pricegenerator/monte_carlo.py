@@ -9,6 +9,8 @@ import json
 from multiprocessing import get_context
 from pathlib import Path
 import re
+import shutil
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
@@ -16,18 +18,18 @@ import numpy as np
 from pricegenerator._version import __version__
 from pricegenerator.config import GenerationConfig
 from pricegenerator.generation import Generate
-from pricegenerator.models import RNG_ID
-from pricegenerator.scenario import Environment
+from pricegenerator.rng import DEFAULT_RNG_ENGINE, GetRNGEngine
+from pricegenerator.streaming import GenerateChunks
+from pricegenerator.scenario import MANIFEST_VERSION, Environment, _ManifestConfiguration, _ManifestVersion
 
 
 SEED_DERIVATION = "pricegenerator-monte-carlo-path-seed-v1"
 QUANTILE_LEVELS = (0.05, 0.5, 0.95)
 QUANTILE_METHOD = "linear"
 MAX_ENSEMBLE_PATHS = 10_000
-MAX_ENSEMBLE_CANDLES = 1_000_000
+_IN_MEMORY_CELLS = 1_000_000
 MAX_ENSEMBLE_WORKERS = 8
 METRIC_VERSION = "close-ensemble-v1"
-MANIFEST_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -49,8 +51,9 @@ class EnsembleReport:
     quantile_method: str = QUANTILE_METHOD
     metric_version: str = METRIC_VERSION
     seed_derivation: str = SEED_DERIVATION
-    rng: str = RNG_ID
+    rng: str = GetRNGEngine(DEFAULT_RNG_ENGINE).identity
     library_version: str = __version__
+    draw_scheme: str = GetRNGEngine(DEFAULT_RNG_ENGINE).draw_scheme
 
     def ToDict(self) -> dict[str, Any]:
         """Return a JSON-compatible snapshot of the results and run metadata."""
@@ -103,13 +106,81 @@ def _OrderedCloses(config: GenerationConfig, path_count: int, workers: int) -> I
             yield from executor.map(generate, indices, chunksize=chunksize)
 
 
-def RunEnsemble(config: GenerationConfig, *, path_count: int, workers: int = 1) -> EnsembleReport:
+def _WritePath(index, *, config, path, chunk_size):
+    """Write one disjoint row of the temporary matrix and return its drawdown."""
+
+    settings = replace(config, seed=DerivePathSeed(config.seed, index))
+    peak = 0.0
+    drawdown = 0.0
+
+    with path.open("r+b") as stream:
+        stream.seek(index * config.horizon * 8)
+
+        for frame in GenerateChunks(settings, chunk_size=chunk_size):
+            closes = frame["close"].to_numpy(dtype=np.float64, copy=False)
+            stream.write(closes.tobytes())
+            peaks = np.maximum.accumulate(closes)
+            np.maximum(peaks, peak, out=peaks)
+            peak = peaks[-1]
+            drawdown = max(drawdown, float(np.max(1 - closes / peaks)))
+
+        if stream.tell() != (index + 1) * config.horizon * 8:
+            raise ValueError("Incomplete ensemble path")
+
+    return drawdown
+
+
+def _DiskStatistics(config, path_count, workers, chunk_size):
+    """Reduce exact quantiles by column blocks without mapping the whole matrix."""
+
+    size = path_count * config.horizon * 8
+
+    with TemporaryDirectory(prefix="pricegenerator-closes-") as directory:
+        path = Path(directory) / "closes.bin"
+
+        if size > shutil.disk_usage(directory).free:
+            raise OSError(f"Ensemble needs {size} bytes of temporary storage")
+
+        with path.open("wb") as stream:
+            stream.truncate(size)
+
+        write = partial(_WritePath, config=config, path=path, chunk_size=chunk_size)
+
+        if workers == 1:
+            drawdowns = np.fromiter(map(write, range(path_count)), dtype=np.float64, count=path_count)
+
+        else:
+            with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as executor:
+                drawdowns = np.fromiter(executor.map(write, range(path_count)), dtype=np.float64, count=path_count)
+
+        result = np.empty((len(QUANTILE_LEVELS), config.horizon), dtype=np.float64)
+        width = min(chunk_size, max(1, _IN_MEMORY_CELLS // path_count))
+
+        with path.open("rb") as stream:
+            for start in range(0, config.horizon, width):
+                stop = min(start + width, config.horizon)
+                block = np.empty((path_count, stop - start), dtype=np.float64)
+
+                for index, row in enumerate(block):
+                    stream.seek((index * config.horizon + start) * 8)
+
+                    if stream.readinto(row) != row.nbytes:
+                        raise OSError("Incomplete temporary close matrix")
+
+                result[:, start:stop] = np.quantile(
+                    block, QUANTILE_LEVELS, axis=0, method=QUANTILE_METHOD, overwrite_input=True,
+                )
+
+    return result, drawdowns
+
+
+def RunEnsemble(config: GenerationConfig, *, path_count: int, workers: int = 1, chunk_size: int = 10_000) -> EnsembleReport:
     """Generate seeded paths and summarize closes and close-to-close drawdowns.
 
     The configuration seed is the root seed. Each path uses an isolated RNG
-    through Generate. Each worker generates one OHLCV path at a time and
-    returns only closes. Drawdown starts at the first close and uses the
-    running peak of closes, matching Analyze's positive-price convention.
+    and retains its own running peak across chunk boundaries. Larger ensembles
+    temporarily store only closes on disk. Returned quantiles occupy memory
+    proportional to the horizon, independent of the number of paths.
     """
 
     if not isinstance(config, GenerationConfig):
@@ -121,19 +192,25 @@ def RunEnsemble(config: GenerationConfig, *, path_count: int, workers: int = 1) 
     if type(workers) is not int or not 1 <= workers <= MAX_ENSEMBLE_WORKERS:
         raise ValueError(f"workers must be an integer between 1 and {MAX_ENSEMBLE_WORKERS}")
 
-    if path_count * config.horizon > MAX_ENSEMBLE_CANDLES:
-        raise ValueError(f"The ensemble supports at most {MAX_ENSEMBLE_CANDLES} total candles")
+    if type(chunk_size) is not int or chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer")
 
-    close_paths = np.empty((path_count, config.horizon), dtype=np.float64)
-    drawdowns = np.empty(path_count, dtype=np.float64)
+    if path_count * config.horizon > _IN_MEMORY_CELLS or config.horizon > chunk_size:
+        close_quantiles, drawdowns = _DiskStatistics(config, path_count, min(workers, path_count), chunk_size)
 
-    for path_index, closes in enumerate(_OrderedCloses(config, path_count, min(workers, path_count))):
-        close_paths[path_index] = closes
-        running_peaks = np.maximum.accumulate(closes)
-        drawdowns[path_index] = np.max(1 - closes / running_peaks)
+    else:
+        close_paths = np.empty((path_count, config.horizon), dtype=np.float64)
+        drawdowns = np.empty(path_count, dtype=np.float64)
 
-    close_quantiles = np.quantile(close_paths, QUANTILE_LEVELS, axis=0, method=QUANTILE_METHOD, overwrite_input=True)
+        for path_index, closes in enumerate(_OrderedCloses(config, path_count, min(workers, path_count))):
+            close_paths[path_index] = closes
+            running_peaks = np.maximum.accumulate(closes)
+            drawdowns[path_index] = np.max(1 - closes / running_peaks)
+
+        close_quantiles = np.quantile(close_paths, QUANTILE_LEVELS, axis=0, method=QUANTILE_METHOD, overwrite_input=True)
+
     drawdown_quantiles = np.quantile(drawdowns, QUANTILE_LEVELS, method=QUANTILE_METHOD)
+    engine = GetRNGEngine(config.rng_engine)
 
     return EnsembleReport(
         configuration=config,
@@ -142,6 +219,8 @@ def RunEnsemble(config: GenerationConfig, *, path_count: int, workers: int = 1) 
         maximum_drawdowns=tuple(drawdowns.tolist()),
         drawdown_quantiles=tuple(drawdown_quantiles.tolist()),
         environment=tuple(sorted(Environment().items())),
+        rng=engine.identity,
+        draw_scheme=engine.draw_scheme,
     )
 
 
@@ -181,6 +260,7 @@ def CreateEnsembleManifest(report: EnsembleReport) -> dict[str, Any]:
         "path_count": report.path_count,
         "seed_derivation": report.seed_derivation,
         "rng": report.rng,
+        "draw_scheme": report.draw_scheme,
         "library_version": report.library_version,
         "metric_version": report.metric_version,
         "quantile_method": report.quantile_method,
@@ -190,36 +270,31 @@ def CreateEnsembleManifest(report: EnsembleReport) -> dict[str, Any]:
     return {**identity, "identity_fingerprint": _IdentityFingerprint(identity), "output_fingerprint": _OutputFingerprint(report)}
 
 
-def ReplayEnsemble(manifest: Mapping[str, Any], *, workers: int = 1, strict_environment: bool = True) -> EnsembleReport:
+def ReplayEnsemble(manifest: Mapping[str, Any], *, workers: int = 1, strict_environment: bool = True, chunk_size: int = 10_000) -> EnsembleReport:
     """Regenerate an experiment and reject changes to its recorded result."""
 
+    schema_version = _ManifestVersion(manifest, "ensemble manifest")
     supported = {
-        "manifest_version": MANIFEST_VERSION,
         "seed_derivation": SEED_DERIVATION,
-        "rng": RNG_ID,
-        "library_version": __version__,
         "metric_version": METRIC_VERSION,
         "quantile_method": QUANTILE_METHOD,
         "quantile_levels": list(QUANTILE_LEVELS),
     }
-    identity_fields = set(supported) | {"configuration", "environment", "path_count"}
+    identity_fields = set(supported) | {"manifest_version", "configuration", "environment", "path_count", "rng", "library_version"}
 
-    if not isinstance(manifest, Mapping) or set(manifest) != identity_fields | {"identity_fingerprint", "output_fingerprint"}:
+    if schema_version == MANIFEST_VERSION:
+        identity_fields.add("draw_scheme")
+
+    if set(manifest) != identity_fields | {"identity_fingerprint", "output_fingerprint"}:
         raise ValueError("ensemble manifest fields are incomplete or unsupported")
-
-    if type(manifest["manifest_version"]) is not int:
-        raise ValueError("ensemble manifest version must be an integer")
 
     for name, value in supported.items():
         if manifest[name] != value:
             raise ValueError(f"ensemble manifest {name} is incompatible with this runtime")
 
-    configuration = manifest["configuration"]
+    config = _ManifestConfiguration(manifest, schema_version, "ensemble manifest")
     environment = manifest["environment"]
     runtime = Environment()
-
-    if not isinstance(configuration, Mapping) or set(configuration) != set(GenerationConfig().ToDict()):
-        raise ValueError("ensemble manifest must contain the complete generation configuration")
 
     if not isinstance(environment, Mapping) or set(environment) != set(runtime) or not all(isinstance(value, str) for value in environment.values()):
         raise ValueError("ensemble manifest must contain the complete string-valued environment")
@@ -235,7 +310,7 @@ def ReplayEnsemble(manifest: Mapping[str, Any], *, workers: int = 1, strict_envi
     if strict_environment and environment != runtime:
         raise ValueError("ensemble manifest environment differs; use strict_environment=False to verify portable replay")
 
-    report = RunEnsemble(GenerationConfig.FromDict(configuration), path_count=manifest["path_count"], workers=workers)
+    report = RunEnsemble(config, path_count=manifest["path_count"], workers=workers, chunk_size=chunk_size)
 
     if _OutputFingerprint(report) != output_fingerprint:
         raise ValueError("replayed ensemble output fingerprint does not match the manifest")

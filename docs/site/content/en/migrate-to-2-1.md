@@ -18,7 +18,7 @@ redirect_from:
 ## Moving a 1.4.93 project
 
 Keep the old environment, input files and outputs if you need to reproduce
-1.x experiments. Set up a separate CPython 3.10–3.15 environment for the modern
+1.x experiments. Set up a separate CPython 3.13–3.15 environment for the modern
 package. Replace the mutable generator with `GenerationConfig` and
 `Generate(config)`, or replace old CLI flags with the `generate` subcommand.
 Convert existing files to canonical UTC OHLCV with the header
@@ -55,4 +55,4 @@ fixture. Its transcript records the command, export and reproduction steps.
 
 Add `--analysis` to the HTML command to see indicator buttons. Open the file in a browser and try **Bollinger bands**. In Python, pass `analysis=True`.
 
-[Русский](../ru/migrate-to-2-1.md) · [简体中文](../zh-CN/migrate-to-2-1.md)
+[Русский](../ru/migrate-to-2-1.md)

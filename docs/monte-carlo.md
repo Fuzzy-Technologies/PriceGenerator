@@ -34,14 +34,24 @@ path_index = 17
 path = Generate(replace(config, seed=DerivePathSeed(config.seed, path_index)))
 ```
 
-The runner accepts 2 to 10,000 paths and up to 1,000,000 total candles across
-those paths. It defaults to serial execution and retains the close matrix for
-exact sample quantiles. Set `workers` to 2–8 to use spawned processes. Call
-parallel Python runs from an importable script with an `if __name__ == "__main__":`
-entry guard. The CLI handles this itself. For a notebook or interactive Python
-session, use `workers=1`. Each worker generates one full OHLCV path at a time
-and returns only the closes. Worker count has no effect on the reported values
-or fingerprints. Startup overhead may dominate small jobs.
+The runner accepts 2 to 10,000 paths. Use 1 worker in a notebook or 2–8
+spawned processes in a script with an `if __name__ == "__main__":` guard.
+The CLI supplies that guard. Startup overhead may dominate small jobs.
+
+`RunEnsemble` and `ReplayEnsemble` accept `chunk_size` (CLI `--chunk-size`,
+default 10,000). Above one million total candles or one chunk per path,
+workers write only closes to a temporary binary matrix. It occupies exactly
+`8 * path_count * horizon` bytes before filesystem overhead and is removed
+on completion or failure. Each worker carries the running peak across chunks.
+The parent reads blocks of at most one million values for exact per-bar
+quantiles. The returned report retains three horizon-length sequences and
+one drawdown per path. JSON serialization and charting need additional memory.
+
+On Linux with CPython 3.14.11 and PCG64, the [streaming example](site/content/en/experiments.md)
+used 9,600,064 temporary bytes for 8 × 150,001 candles. The JSON report took
+11,568,532 bytes. Peak RSS of the largest individual process through replay
+was about 122 MiB, including imports and serialized output. Worker count
+and chunk size do not enter the experiment identity.
 
 Each path has the same start time, timeframe and horizon. Rebuilding one path
 requires the original configuration and zero-based path index.

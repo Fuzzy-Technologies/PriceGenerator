@@ -1,4 +1,4 @@
-"""Generate the Pages inventory and routes from the tagged Python package."""
+"""Generate the tagged API reference or a local development preview."""
 
 from __future__ import annotations
 
@@ -6,12 +6,23 @@ import argparse
 import ast
 import json
 from pathlib import Path
+import re
 import subprocess
+
+if __package__:
+    from .release_verify import ReadVersion
+
+else:
+    from release_verify import ReadVersion
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "2.2.1"
-LOCALES = ("en", "ru", "zh-CN")
+RELEASES = json.loads((ROOT / "_data/api_releases.json").read_text(encoding="utf-8"))
+VERSION = RELEASES["current"]
+ARCHIVE_VERSION = RELEASES["archive"]
+LOCALES = ("en", "ru")
+PREVIEW_CATALOG = Path("_data/api_draft.json")
+PREVIEW_COPY = Path("_data/api_draft_copy.json")
 # Each public module belongs to one reading topic and one editorial glossary.
 TOPICS = {
     "generation": ("market", ("config", "generation", "models", "streaming", "registry")),
@@ -28,13 +39,20 @@ TOPICS = {
 }
 
 
-def PackageSources(package: Path | None) -> dict[str, str]:
+def CatalogPath(version: str) -> Path:
+    """Return the inventory path shared by the generator and the Jekyll site."""
+
+    return Path(f"_data/api_{version.replace('.', '_')}.json")
+
+
+def PackageSources(package: Path | None, version: str = VERSION) -> dict[str, str]:
     """Read the released source tree without importing the library or optional extras."""
+
     if package:
         return {p.relative_to(package).as_posix(): p.read_text(encoding="utf-8")
                 for p in sorted(package.rglob("*.py"))}
 
-    tree = f"v{VERSION}:pricegenerator"
+    tree = f"v{version}:pricegenerator"
     paths = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", tree],
                                     cwd=ROOT, text=True).splitlines()
     return {path: subprocess.check_output(["git", "show", f"{tree}/{path}"], cwd=ROOT,
@@ -95,12 +113,25 @@ def Entry(node: ast.FunctionDef | ast.ClassDef, module: str, parent: str = "") -
             "terms": names, "line": node.lineno}
 
 
-def Inventory(sources: dict[str, str]) -> dict:
+def Inventory(sources: dict[str, str], version: str = VERSION) -> dict:
     """Index all public definitions and resolve the two published import facades."""
     modules, aliases = {}, {}
     public_paths = {path for path in sources if not any(piece.startswith("_") for piece in path.split("/"))}
     public_paths.add("rendering/__main__.py")
-    for topic, (domain, module_ids) in TOPICS.items():
+    topics = TOPICS.copy()
+
+    if version != ARCHIVE_VERSION:
+        # Document the supported launcher and keep the terminal and RNG internals private.
+        public_paths = {path for path in public_paths if path != "rng.py" and not path.startswith("workbench/")}
+        public_paths.add("workbench/__main__.py")
+        domain, cli = topics["cli"]
+        topics["cli"] = (domain, (*cli, "workbench.__main__"))
+
+        if "csv_streaming.py" in sources:
+            domain, market_data = topics["market-data"]
+            topics["market-data"] = (domain, (*market_data, "csv_streaming"))
+
+    for topic, (domain, module_ids) in topics.items():
         for module in module_ids:
             path = module.replace(".", "/") + ".py"
             public_paths.remove(path)
@@ -145,31 +176,91 @@ def Inventory(sources: dict[str, str]) -> dict:
                             exports.append(ast.literal_eval(item))
         for name in exports:
             aliases[f"{facade}.{name}"] = imports[name]
-    return {"version": VERSION, "topics": list(TOPICS), "modules": modules, "aliases": aliases}
+    return {"version": version, "topics": list(topics), "modules": modules, "aliases": aliases}
 
 
-def OutputFiles(catalog: dict) -> dict[Path, str]:
+def PreviewRoot(version: str) -> str:
+    """Place the draft at a development-only route derived from the version literal."""
+
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)\.dev\d+", version)
+
+    if match is None:
+        raise ValueError(f"API preview requires a development version, found {version!r}")
+
+    return f"/api/preview/{match[1]}/"
+
+
+def PreviewRevision() -> str:
+    """Identify the checked-in Python source used in draft links."""
+
+    changed = subprocess.check_output(["git", "status", "--porcelain", "--", "pricegenerator"], cwd=ROOT, text=True)
+
+    if changed:
+        raise ValueError("API preview needs clean package sources for exact source links")
+
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+
+def OutputFiles(catalog: dict, root: Path = ROOT, *, revision: str = "") -> dict[Path, str]:
     """Create the versioned data file and the matching locales and latest aliases."""
-    files = {ROOT / "_data/api_2_2_1.json": json.dumps(catalog, indent=2, ensure_ascii=False) + "\n"}
+
+    version = catalog["version"]
+    route_root = PreviewRoot(version) if revision else f"/api/{version}/"
+    catalog_path = PREVIEW_CATALOG if revision else CatalogPath(version)
+    files = {root / catalog_path: json.dumps(catalog, indent=2, ensure_ascii=False) + "\n"}
+
     for locale in LOCALES:
         prefix = locale.lower()
-        for topic in ("index", *TOPICS):
+
+        for topic in ("index", *catalog["topics"]):
             suffix = "" if topic == "index" else topic + "/"
-            route = f"/api/{VERSION}/{prefix}/{suffix}"
-            aliases = [f"/api/latest/{prefix}/{suffix}"]
-            if topic == "index" and locale == "en":
-                aliases.extend(("/api/", "/api/latest/", f"/api/{VERSION}/"))
-            files[ROOT / route.strip("/") / "index.html"] = (
-                f"---\nlayout: api\nlang: {locale}\napi_topic: {topic}\npermalink: {route}\n"
-                + "redirect_from:\n" + "".join(f"  - {alias}\n" for alias in aliases) + "---\n")
+            route = f"{route_root}{prefix}/{suffix}"
+            front_matter = f"---\nlayout: api\nlang: {locale}\napi_topic: {topic}\npermalink: {route}\n"
+
+            if revision:
+                front_matter += f"api_root: {route_root}\napi_source_ref: {revision}\n"
+
+            else:
+                front_matter += f"api_version: {version}\n"
+                aliases = [f"/api/latest/{prefix}/{suffix}"] if version == VERSION else []
+
+                if topic == "index" and locale == "en":
+                    if version == VERSION:
+                        aliases.extend(("/api/", "/api/latest/"))
+
+                    aliases.append(route_root)
+
+                if aliases:
+                    front_matter += "redirect_from:\n" + "".join(f"  - {alias}\n" for alias in aliases)
+
+            files[root / route.strip("/") / "index.html"] = front_matter + "---\n"
+
     return files
 
 
-def CheckCopy(catalog: dict) -> None:
-    """Check all three translations for every release declaration and its parameters."""
+def ReadCopy(catalog: dict) -> dict:
+    """Read the editorial glossary for the topics used in the inventory."""
+
     domains = {module["domain"] for module in catalog["modules"].values()}
     copies = {domain: json.loads((ROOT / f"_data/api_copy/{domain}.json").read_text(encoding="utf-8"))
-              for domain in domains}
+              for domain in sorted(domains)}
+
+    if catalog["version"] != ARCHIVE_VERSION:
+        override_path = CatalogPath(VERSION).with_stem(CatalogPath(VERSION).stem + "_copy")
+        overrides = json.loads((ROOT / override_path).read_text(encoding="utf-8"))
+
+        for domain, sections in overrides.items():
+            for section, entries in sections.items():
+                copies[domain][section].update(entries)
+
+    return copies
+
+
+def CheckCopy(catalog: dict, copies: dict | None = None) -> None:
+    """Require copy in both supported languages for every release declaration and parameter."""
+
+    if copies is None:
+        copies = ReadCopy(catalog)
 
     def Require(entries: dict, key: str) -> None:
         translations = entries.get(key, {})
@@ -189,20 +280,83 @@ def CheckCopy(catalog: dict) -> None:
                 Require(copy["terms"], qualified if qualified in copy["terms"] else name)
 
 
+def WritePreview(destination: Path) -> None:
+    """Stage a bilingual draft beside a local copy of the stable site."""
+
+    destination = destination.resolve()
+
+    if destination.is_relative_to(ROOT) or not (destination / "_config.yml").is_file():
+        raise ValueError("API preview needs a staged Jekyll source directory outside the checkout")
+
+    package = ROOT / "pricegenerator"
+    revision = PreviewRevision()
+    version = ReadVersion(package / "_version.py")
+    PreviewRoot(version)
+    catalog = Inventory(PackageSources(package), version)
+    copies = ReadCopy(catalog)
+    CheckCopy(catalog, copies)
+    files = OutputFiles(catalog, destination, revision=revision)
+    files[destination / PREVIEW_COPY] = json.dumps(copies, indent=2, ensure_ascii=False) + "\n"
+
+    for path in files:
+        if path.resolve() != path or path.exists():
+            raise ValueError(f"API preview will not overwrite or follow a link at {path}")
+
+    for path, content in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        with path.open("x", encoding="utf-8") as output:
+            output.write(content)
+
+    print(f"Staged {version} API preview from {revision} at {destination}")
+
+
 def Main() -> int:
     """Refresh files, or check that the committed version matches the release tag."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", type=Path, help="Read an unpacked wheel's pricegenerator directory")
     parser.add_argument("--check", action="store_true", help="Report stale or missing files without writing")
     parser.add_argument("--check-copy", action="store_true", help="Check translations and routes in a shallow checkout")
+    parser.add_argument("--preview", type=Path, help="Write the development draft into a staged Jekyll source")
     options = parser.parse_args()
-    if options.check_copy:
-        catalog = json.loads((ROOT / "_data/api_2_2_1.json").read_text(encoding="utf-8"))
-    else:
-        catalog = Inventory(PackageSources(options.package))
-    CheckCopy(catalog)
+
+    if options.preview is not None:
+        if options.package is not None or options.check or options.check_copy:
+            parser.error("--preview uses the working tree and stages a separate draft")
+
+        try:
+            WritePreview(options.preview)
+
+        except ValueError as error:
+            parser.error(str(error))
+
+        return 0
+
+    generated = {}
+    unexpected_routes = set()
+
+    for version in (ARCHIVE_VERSION, VERSION):
+        package = options.package if version == VERSION else None
+
+        if options.check_copy or (version == ARCHIVE_VERSION and options.package is not None):
+            catalog = json.loads((ROOT / CatalogPath(version)).read_text(encoding="utf-8"))
+
+        else:
+            catalog = Inventory(PackageSources(package, version), version)
+
+        if catalog["version"] != version:
+            raise ValueError(f"Expected API inventory version {version}, found {catalog['version']}")
+
+        CheckCopy(catalog)
+        generated.update(OutputFiles(catalog))
+        unexpected_routes.update(set((ROOT / "api" / version).rglob("*.html")) - generated.keys())
+
+    for path in sorted(unexpected_routes):
+        print(f"Unexpected API route: {path.relative_to(ROOT)}")
+
     stale = []
-    for path, content in OutputFiles(catalog).items():
+
+    for path, content in generated.items():
         if path.exists() and path.read_text(encoding="utf-8") == content:
             continue
         if options.check or options.check_copy:
@@ -212,7 +366,8 @@ def Main() -> int:
             path.write_text(content, encoding="utf-8")
     for path in stale:
         print(f"Out of date: {path}")
-    return int(bool(stale))
+
+    return int(bool(stale or unexpected_routes))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+{
+  "current": "2.3.311",
+  "archive": "2.2.1",
+  "archived_symbols": {
+    "generation": [
+      "models.RNG_ID"
+    ],
+    "monte-carlo": [
+      "monte_carlo.MANIFEST_VERSION",
+      "monte_carlo.MAX_ENSEMBLE_CANDLES"
+    ]
+  }
+}

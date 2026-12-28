@@ -16,6 +16,15 @@ The header is `datetime,open,high,low,close,volume`. Timestamps are unique, incr
 
 The default model generates integer activity counts. An imported quantity keeps its source unit and can be fractional. To write generated counts in exactly the same textual format as the CLI, use `WriteCSV(candles, "candles.csv", volume_as_count=True)`.
 
+Use `ReadCSVChunks` to read large files a batch at a time. This example requires consecutive hourly candles, including at the boundary between batches. Iterate to the end to validate the whole file.
+
+```python
+from pricegenerator.csv_streaming import ReadCSVChunks
+
+for candles in ReadCSVChunks("hourly.csv", timeframe_seconds=3600, allow_gaps=False):
+    print(len(candles))
+```
+
 ## Charts and indicators
 {: #charts }
 
@@ -26,6 +35,20 @@ python -m pricegenerator chart candles.csv --analysis --output chart.html --view
 ```
 
 Use the wheel or box zoom to inspect an interval. **Export PNG** saves the visible chart and overlays. Direct static export to PNG/JPEG needs `pricegenerator[export]`. A static export with `--analysis` includes the statistics under the plot. SVG and offline HTML work with the base installation.
+
+### One million candles at two scales
+
+An offline study uses up to 1,000 buckets per view. Each bucket preserves the first open, highest high, lowest low, final close and sum of whole activity counts. Its SMA 20 is the last source reading, including warmup gaps. Zooming to 250 candles restores the original samples.
+
+On Linux with AMD EPYC 9V74, a 1,280 × 720 ECharts Canvas redraw took a median 80.32 ms for the overview and 32.41 ms for the zoom across five measured passes after warmup. These times include aggregation, option replacement and raster flush in Node. Browser loading and gestures are outside the measurement. The packed source took 56 MB and Node peak RSS reached 374 MB. The terminal HTML limit stays at 25,000 candles.
+
+[Measurements and versions](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/multiscale-study.json) · Reproduce from a development checkout with Node 24.
+
+```sh
+npm ci --ignore-scripts --prefix tools/chart_runtime
+python -m tools.multiscale_study
+node --test tests/javascript/test_multiscale_study.cjs
+```
 
 ## Distribution and drawdown
 {: #analysis }
@@ -45,7 +68,7 @@ The Python calibration API fits selected training moments and can score a later 
 ## Source and verification
 {: #development }
 
-Browse the [Python API reference for PriceGenerator 2.2.1](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/). Each entry gives the calling signature and explains the inputs, the result and any market conventions that affect interpretation. For example, [RunEnsemble](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/monte-carlo/#monte_carlo.RunEnsemble) describes how closing prices are combined across simulated paths. [Migrate an existing script](https://fuzzy-technologies.com/PriceGenerator/en/migration/).
+Browse the [Python API reference for PriceGenerator 2.3.311](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/en/). Each entry gives the calling signature and explains the inputs, the result and any market conventions that affect interpretation. For example, [RunEnsemble](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/en/monte-carlo/#monte_carlo.RunEnsemble) describes how closing prices are combined across simulated paths. [Migrate an existing script](https://fuzzy-technologies.com/PriceGenerator/en/migration/).
 
 
 ## Validation and release checks
@@ -54,6 +77,6 @@ Check the CSV structure, distributions and time dependence separately. Agreement
 
 ## Packaging and installation
 {: #packaging }
-The project builds a wheel and a source distribution and verifies clean installs before the approved PyPI publication. The release tag records the source commit. Install the base package for offline HTML and SVG or add the export extra for PNG and JPEG.
+The project builds a wheel and a source distribution and verifies clean installs before the approved PyPI publication. The release tag records the source commit. Use `python -m pip install pricegenerator==2.3.311` for offline HTML and SVG. For direct PNG and JPEG export, install `"pricegenerator[export]==2.3.311"`.
 
-[Русский](../ru/reference.md) · [简体中文](../zh-CN/reference.md)
+[Русский](../ru/reference.md)

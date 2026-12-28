@@ -99,6 +99,131 @@ On a Linux x86-64 server with an AMD EPYC 9V74, one Python process generated **1
 
 Each column shows its own median over five fresh processes per size. The benchmark used the PyPI 2.2.1 package with CPython 3.14.10, pandas 2.3.3, NumPy 2.3.5 and seed 42. The timer covered `Generate` and `WriteCSV`, including their validation and the buffered local file write. Imports, warm-up, checksums and chart rendering took place outside the measured stages or were omitted. The host and storage affect the result.
 
-One series can contain up to **1,000,000 candles**. Monte Carlo supports 2–10,000 paths with at most **1,000,000 candles across them all**. For 32 equal-length paths this allows up to 31,250 candles per path. To measure your own machine, download the script and run `python -I measure_generation.py 1000000` with 2.2.1 installed. [Benchmark script](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Timings and CSV checksums (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
+<a id="rng-benchmark"></a>
 
-[Русский](../ru/experiments.md) · [简体中文](../zh-CN/experiments.md)
+### Compare Python and PCG64 on Linux and Windows
+
+PCG64 produced a complete, validated OHLCV DataFrame in **0.67 s** on Linux 9V45 and **0.82 s** on Windows, about **1.50 million** and **1.22 million candles/s** respectively. PCG64 used about **43% less peak process memory** than 2.2.1 on both Linux hosts. Compare versions within each column.
+
+| 1,000,000 minute candles                  | Linux · AMD EPYC 9V45 | Linux · AMD EPYC 9V74 | Windows · Intel Core i9-12900H |
+| :---------------------------------------- | --------------------: | --------------------: | -----------------------------: |
+| 2.2.1 · Python                            | 2.77 s                | 10.46 s               | 3.10 s                         |
+| 2.3 · Python (default)                    | 3.21 s                | 7.36 s                | 3.27 s                         |
+| **2.3 · PCG64**                           | 0.67 s                | 2.10 s                | 0.82 s                         |
+| Generation speedup vs 2.2.1               | **4.16×**             | **4.99×**             | **3.78×**                      |
+| Generation + CSV, 2.2.1 → PCG64           | 7.08 → 4.53 s         | 25.57 → 13.01 s       | 8.69 → 4.72 s                  |
+| Speedup including CSV                     | **1.56×**             | **1.97×**             | **1.84×**                      |
+| Peak RSS during generation, 2.2.1 → PCG64 | 405.4 → 230.9 MiB     | 404.3 → 229.9 MiB     | Unavailable                    |
+
+#### What the timers include
+
+| Host and variant     | Generate, s | WriteCSV, s | Paired total, s | Peak RSS, MiB |
+| :------------------- | ----------: | ----------: | --------------: | ------------: |
+| 9V45 · 2.2.1         | 2.77        | 4.11        | 7.08            | 405.4         |
+| 9V45 · 2.3 Python    | 3.21        | 3.89        | 7.05            | 405.5         |
+| 9V45 · 2.3 PCG64     | 0.67        | 3.86        | 4.53            | 230.9         |
+| 9V74 · 2.2.1         | 10.46       | 13.98       | 25.57           | 404.3         |
+| 9V74 · 2.3 Python    | 7.36        | 10.38       | 17.74           | 404.2         |
+| 9V74 · 2.3 PCG64     | 2.10        | 9.13        | 13.01           | 229.9         |
+| Windows · 2.2.1      | 3.105       | 4.893       | 8.694           | —             |
+| Windows · 2.3 Python | 3.275       | 4.076       | 7.368           | —             |
+| Windows · 2.3 PCG64  | 0.820       | 3.901       | 4.721           | —             |
+
+Each variant ran five times in fresh processes, interleaved by round. All used `regime_v3`, seed 42, one-minute intervals from 2000-01-01 UTC and one million rows. `Generate` includes DataFrame construction and validation. `WriteCSV` includes validation, integer volume formatting and a buffered local write through close. Each stage has its own median. For the combined figure, sum the two stages within each run and take the median of those five sums. Ratios use unrounded times. Peak RSS is the maximum through generation, including imports and warm-up. The benchmark could not measure peak RSS on Windows.
+
+All three hosts used pandas 2.3.3 and NumPy 2.3.5. Both Linux x86-64 processes saw 9 logical CPUs and used CPython 3.14.11. The processor labels refer to the full hosts, 9V45 (96 cores) and 9V74 (80 cores). The 9V45 recording identifies a working tree based on `b094c44` and the 9V74 recording a tree based on `74cc82d`. Both record source and recipe hashes. PCG64 generation ranged from 0.62 to 0.92 s and from 1.37 to 6.01 s respectively. The earlier 2.2.1 size sweep above was a separate run.
+
+The Windows workstation used Windows 11 Pro build 26300, CPython 3.14.7 x64, an Intel Core i9-12900H (14 physical cores, 20 logical processors), 64 GiB RAM, a local NVMe SSD and the Balanced power plan. The 2.3.0.dev0 candidate ran from a clean checkout at `020b77fc` against PyPI 2.2.1. With other applications open, the default engine took **5.5% longer** to generate and **15.2% less time** including CSV. Default generation was also slower on 9V45. Each result depends on its revision, runtime, load and storage.
+
+Imports, configuration, a 16-row warm-up, row-count checks and CSV checksums are outside the timers. A streaming CLI export with a manifest additionally computes a fingerprint. Terminal preview, chart rendering and replay are separate operations. Within each host, the Python engine wrote byte-identical CSVs across the two versions. PCG64 generated its own repeatable series. CSV bytes can differ across operating systems.
+
+[9V45 measurements and SHA-256](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-rng.json) · [9V74 measurements and SHA-256](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-9v74-2026-12-22.json) · [Windows measurements and SHA-256](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-windows.json)
+
+The Windows JSON in the repository uses LF line endings. The original CRLF file has SHA-256 `a080c3cc9627b74a574119486f9e4dcfff1624fb491c1853d96bae9cedc36b1c`. [Windows benchmark report and original measurements](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/227#issuecomment-8129132172)
+
+For Linux, use the revisions and dependencies from the corresponding evidence and an empty baseline directory.
+
+```sh
+python -m pip install --target build/released --no-deps pricegenerator==2.2.1
+python -m tools.benchmark_rng --rows 1000000 --repeat 5 --released-package-path build/released --output build/speed.json
+```
+
+Run the Windows recipe in PowerShell from the repository directory. Use CPython 3.14.7 to match the recorded run.
+
+```powershell
+git worktree add --detach bench 020b77fc1a3f577aa88b97280a78a9671ecef5dc
+Set-Location bench
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -q -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -q --target build/released --no-deps pricegenerator==2.2.1
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m tools.benchmark_rng --rows 1000000 --repeat 5 --released-package-path build/released --output build/speed-windows.json
+```
+
+### Streaming in 2.3
+
+Version 2.2.1 capped each series and the combined ensemble at one million
+candles. In 2.3, the timeline must still fit the supported timestamp range.
+Generate 1,000,001 candles and an independent 8 × 150,001 ensemble, then
+change the chunk size and worker count. Each pair of outputs should match
+byte for byte in the same environment.
+
+```sh
+pricegenerator generate --seed 42 --timeframe-seconds 60 --horizon 1000001 --rng-engine pcg64 --chunk-size 8191 --output bars.csv --manifest bars.json
+pricegenerator replay bars.json --chunk-size 12347 --output copy.csv
+pricegenerator monte-carlo --seed 42 --timeframe-seconds 60 --paths 8 --horizon 150001 --rng-engine pcg64 --workers 2 --chunk-size 17011 --output report.json --manifest run.json
+pricegenerator replay-ensemble run.json --workers 1 --chunk-size 19997 --output repeat.json
+```
+
+CSV export keeps a working chunk in memory and replaces the destination only
+after validation. In Python, use `ExportScenario` and `ReplayToCSV` from
+`pricegenerator.streaming`. For `--model scripted_v1`, supply events via
+`--config`. For `--model bootstrap_v1`, pass the original CSV as `--reference`
+on both generation and replay. The source table remains in memory.
+
+Large ensembles need 8 bytes of temporary storage per candle. The three
+quantile series in the report remain in memory. Choose 2–10,000 paths and
+1–8 workers.
+
+To measure your own machine, download the script and run `python -I measure_generation.py 1000000` with 2.2.1 installed. [Benchmark script](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/measure_generation.py) · [Timings and CSV checksums (JSON)](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/generation-speed-2.2.1.json)
+
+### Compare revisions
+
+From the candidate checkout on Windows or Linux, replace `BASELINE_SHA` with
+the full SHA of a local commit that supports both RNG engines and streaming.
+Use one environment with the locked dependencies for both revisions.
+
+```sh
+python -m tools.benchmark_rng_compare --baseline-commit BASELINE_SHA --rows 100000 --repeat 5 --output build/rng-comparison.json
+```
+
+The report records individual runs, source identities, output hashes, and
+process peak RSS where available. Generation, full CSV writing, and atomic
+streaming export have separate timings. The full-path total is the median of
+the generation and CSV times added within each run. Each engine must produce
+identical CSV bytes across the two revisions and export paths.
+
+Once the workflow is on the default branch, dispatch **Generator and export comparison** on `develop`
+or `master` and supply a baseline ancestor's full SHA. The job retains the
+JSON artifact and has no performance threshold or release step.
+
+### CSV and Parquet on the same candles
+
+**Keep CSV for 2.3.** In this experiment a million minute candles took **42.33 MB** in Parquet 2.6 with Snappy and **112.03 MB** in CSV. Median write and read times were **0.162 s and 0.092 s** for Parquet and **6.612 s and 11.681 s** for CSV. These results cover a full table in memory on one AMD EPYC 9V74 Linux host. Streaming, Windows and compatibility across Arrow versions still need testing before adding an optional adapter.
+
+Using PCG64 and seed 42, we ran three rounds per fixture in one process, alternating format order after a 16-row warm-up. Timings include validation, buffered writes through close and immediate reads with a warm file cache. Generation and checksums run outside the timers. Both formats preserved the canonical fingerprint on every read. Parquet stored UTC nanoseconds, binary64 prices and either int64 counts or binary64 volumes. Tests cover ±1 ns around the Unix epoch, fractional volumes and counts through `2**53 - 1`. The million-row CSV also matched the earlier PCG64 benchmark byte for byte.
+
+Parquet is available only in the research script. Keep the JSON replay manifest and verify the canonical fingerprint after decoding. Writer metadata and compression can change the Parquet file hash.
+
+[One million rows with counts](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/parquet-count.json) · [10,000 rows with fractional volume](https://fuzzy-technologies.com/PriceGenerator/docs/evidence/parquet-float.json)
+
+Use a separate development environment at the checkout root. Only the experiment needs PyArrow.
+
+```sh
+python -m pip install pyarrow==27.0.0
+python -m tools.benchmark_parquet --rows 1000000 --repeats 3
+python -m tools.benchmark_parquet --model regime_v2 --rows 10000 --repeats 3
+python -m pytest -q tests/test_benchmark_parquet.py
+```
+
+[Русский](../ru/experiments.md)

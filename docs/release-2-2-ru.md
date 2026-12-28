@@ -44,4 +44,4 @@ pricegenerator chart candles.csv --output candles.html --analysis --no-view
 
 [Быстрый старт](https://fuzzy-technologies.com/PriceGenerator/ru/quick-start/) · [Сравнить два CSV](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#compare) · [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/ru/) · [Перенести проект с 1.4.93](https://fuzzy-technologies.com/PriceGenerator/ru/migration/)
 
-[English](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) · [简体中文](https://fuzzy-technologies.com/PriceGenerator/zh-CN/release-2-2/)
+[English](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/)

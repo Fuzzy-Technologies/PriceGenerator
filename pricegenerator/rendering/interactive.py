@@ -85,7 +85,58 @@ def _Overview(spec: ChartSpec) -> str:
 </section>'''
 
 
-def RenderInteractive(spec: ChartSpec) -> str:
+def _IndicatorBlock(name: str, columns: tuple) -> str:
+    """Encode the score and both inputs, preserving unavailable values as JSON null."""
+
+    rows = [[float(value) if math.isfinite(value) else None for value in row] for row in zip(*columns, strict=True)]
+
+    return f'<script id="chart-{name}" type="application/json">{_JSON(rows)}</script>'
+
+
+def _FuzzyPane(spec: ChartSpec) -> tuple[str, str, str]:
+    """Prepare aligned series and controls for the two offline chart modes."""
+
+    from pricegenerator.fuzzy_diagnostics import (
+        DEFAULT_OBSERVATION_WINDOW, DEFAULT_REFERENCE_WINDOW, _PressureValues, _StressValues,
+    )
+
+    try:
+        stress = _StressValues(
+            [candle.high for candle in spec.candles], [candle.low for candle in spec.candles],
+            [candle.volume for candle in spec.candles], DEFAULT_OBSERVATION_WINDOW, DEFAULT_REFERENCE_WINDOW,
+        )
+        pressure = _PressureValues(
+            [candle.open for candle in spec.candles], [candle.close for candle in spec.candles],
+        )
+
+    except ImportError as error:
+        return "", "", f'''<details class="hint">
+<summary>Fuzzy Market Stress unavailable</summary>
+<p>{escape(str(error))}. On Python 3.13–3.15, install
+<code>python -m pip install 'pricegenerator[fuzzy]'</code> and regenerate the chart.</p>
+</details>'''
+
+    payload = _IndicatorBlock("stress", stress) + "\n" + _IndicatorBlock("pressure", pressure)
+    controls = '''<div class="control-row fuzzy-pane" role="group" aria-label="Fuzzy indicator">
+<strong>Fuzzy indicator</strong>
+<button type="button" data-action="stress" aria-pressed="true" aria-controls="chart">Stress</button>
+<button type="button" data-action="pressure" aria-pressed="false" aria-controls="chart">Bulls/Bears</button>
+</div>'''
+    hint = (f'<p class="hint">Stress compares range and volume over the last {DEFAULT_OBSERVATION_WINDOW} closed candles '
+            f'with the preceding {DEFAULT_REFERENCE_WINDOW}. Bulls/Bears shows directional balance from −1 to +1. '
+            'Positive values favor bulls, negative values favor bears and zero means equilibrium. '
+            'Hover a candle to inspect the score and inputs.</p>')
+
+    if not any(math.isfinite(value) for value in stress[0]):
+        hint = '<p class="hint">Market Stress unavailable for the supplied history.</p>' + hint
+
+    if not any(math.isfinite(value) for value in pressure[0]):
+        hint = '<p class="hint">Bulls/Bears unavailable for the supplied history.</p>' + hint
+
+    return payload, controls, hint
+
+
+def RenderInteractive(spec: ChartSpec, *, market_stress: bool = False) -> str:
     """Return complete offline HTML without opening a browser or writing files."""
 
     if not isinstance(spec, ChartSpec):
@@ -104,6 +155,8 @@ def RenderInteractive(spec: ChartSpec) -> str:
     controls_hidden = "" if spec.show_controls else " hidden"
     indicators_hidden = "" if any(series.group is not None for series in spec.series) else " hidden"
     theme_label = "Light theme" if spec.theme == "dark" else "Dark theme"
+    fuzzy_payload, fuzzy_controls, fuzzy_hint = _FuzzyPane(spec) if market_stress else ("", "", "")
+    chart_label = "Candlestick price, Fuzzy Market Stress and volume chart" if fuzzy_payload else "Candlestick price and volume chart"
     report = ""
 
     if summary:
@@ -132,6 +185,9 @@ main {{max-width:{spec.width}px;margin:0 auto}}
 .controls {{margin-bottom:12px}}
 .control-row {{display:flex;flex-wrap:wrap;align-items:center;gap:6px}}
 .indicator-controls {{margin-top:10px}}
+.fuzzy-pane {{margin-top:10px;font-size:.86rem}}
+.fuzzy-pane strong {{margin-right:4px}}
+.fuzzy-pane button[aria-pressed="true"] {{background:var(--secondary);color:var(--background);font-weight:650}}
 .indicator-label {{margin:0 0 6px;color:var(--muted);font-size:.82rem;line-height:1.4}}
 .indicator-label strong {{color:var(--text);margin-right:6px}}
 button {{max-width:100%;overflow-wrap:anywhere;border:1px solid var(--grid);border-radius:7px;padding:6px 10px;
@@ -163,7 +219,7 @@ summary {{width:fit-content;max-width:100%;cursor:pointer;font-size:.86rem;font-
 <button type="button" data-action="previous" title="Return to the previous time range.">Previous zoom</button>
 <button type="button" data-action="reset" title="Restore the starting range and indicator selection.">Reset view</button>
 <button type="button" data-action="full" title="Show all candles in this series.">Full range</button>
-<button type="button" data-action="export" title="Save the current price and volume view as an image.">Export PNG</button>
+<button type="button" data-action="export" title="Save the current chart view as an image.">Export PNG</button>
 <button type="button" data-action="theme" title="Switch the chart and controls between dark and light.">{theme_label}</button>
 </div>
 <div class="indicator-controls" data-indicators{indicators_hidden}>
@@ -174,15 +230,18 @@ summary {{width:fit-content;max-width:100%;cursor:pointer;font-size:.86rem;font-
 <summary>Individual series</summary>
 <div class="control-row" data-series role="group" aria-label="Individual series"></div>
 </details>
+{fuzzy_controls}
 </div>
-<div id="chart" role="img" aria-label="Candlestick price and volume chart"></div>
+<div id="chart" role="img" aria-label="{chart_label}"></div>
 <p id="status" class="hint" role="status" aria-live="polite">Loading local chart assets…</p>
+{fuzzy_hint}
 {report}
 <noscript>JavaScript is required for the interactive chart. Use the static SVG renderer for a script-free chart.</noscript>
 <footer>PriceGenerator · Fuzzy Technologies · Offline chart</footer>
 </main>
 <template id="third-party-notices">{escape(notices)}</template>
 <script id="chart-spec" type="application/json">{spec.ToJSON()}</script>
+{fuzzy_payload}
 <script id="chart-theme" type="application/json">{_JSON(themes[spec.theme])}</script>
 <script id="chart-themes" type="application/json">{_JSON(themes)}</script>
 <script id="chart-branding" type="application/json">{_JSON(BrandingData())}</script>
@@ -191,7 +250,10 @@ summary {{width:fit-content;max-width:100%;cursor:pointer;font-size:.86rem;font-
 <script>
 "use strict";
 const ReadJSON = (id) => JSON.parse(document.getElementById(id).textContent);
-PriceGeneratorView.Mount(document.getElementById("chart"), ReadJSON("chart-spec"),
+const spec = ReadJSON("chart-spec");
+if (document.getElementById("chart-stress")) spec.stress = ReadJSON("chart-stress");
+if (document.getElementById("chart-pressure")) spec.pressure = ReadJSON("chart-pressure");
+PriceGeneratorView.Mount(document.getElementById("chart"), spec,
     ReadJSON("chart-theme"), ReadJSON("chart-branding"), document.getElementById("controls"),
     document.getElementById("status"), PriceGeneratorCharts, window, ReadJSON("chart-themes")).catch((error) => {{
         document.getElementById("status").textContent = "Chart could not start: " + error.message;
@@ -202,10 +264,10 @@ PriceGeneratorView.Mount(document.getElementById("chart"), ReadJSON("chart-spec"
 '''
 
 
-def SaveInteractive(spec: ChartSpec, path: str | Path) -> Path:
+def SaveInteractive(spec: ChartSpec, path: str | Path, *, market_stress: bool = False) -> Path:
     """Write an explicit UTF-8 HTML path and return it without browser actions."""
 
     output_path = Path(path)
-    output_path.write_text(RenderInteractive(spec), encoding="utf-8")
+    output_path.write_text(RenderInteractive(spec, market_stress=market_stress), encoding="utf-8")
 
     return output_path
