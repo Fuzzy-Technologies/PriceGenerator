@@ -1,8 +1,8 @@
-# PriceGenerator 2.3.308
+# PriceGenerator 2.3.311
 
 ![Алиса на обложке PriceGenerator, генератора котировок Fuzzy Technologies.](https://fuzzy-technologies.com/PriceGenerator/docs/assets/pricegenerator-product-card.webp)
 
-[English](https://fuzzy-technologies.com/PriceGenerator/) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/) · [Быстрый старт](https://fuzzy-technologies.com/PriceGenerator/ru/quick-start/) · [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/ru/)
+[English](https://fuzzy-technologies.com/PriceGenerator/) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/) · [Быстрый старт](https://fuzzy-technologies.com/PriceGenerator/ru/quick-start/) · [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/ru/)
 
 PriceGenerator генерирует котировки для тестирования торговых программ. Задайте начальную цену, интервал свечи и волатильность, чтобы получить свечи и объём в CSV. Один и тот же ряд можно использовать после каждой правки программы, а несколько разных рядов — загрузить в свой тестер и сравнить результаты стратегии.
 
@@ -20,7 +20,7 @@ PriceGenerator генерирует котировки для тестирова
 Установите пакет в чистое виртуальное окружение с CPython 3.13–3.15.
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.311"
 python -m pricegenerator.workbench --preview png
 ```
 
@@ -30,21 +30,21 @@ python -m pricegenerator.workbench --preview png
 
 Для `regime_v2` и `regime_v3` по умолчанию выбран Python. Добавьте `--rng-engine pcg64` к команде `generate` или `monte-carlo`. Для постоянной настройки сохраните `{"rng_engine":"pcg64"}` в `fast.json` и передайте `--config fast.json` любой из этих команд или терминалу. Явный аргумент CLI имеет приоритет над JSON. В Python укажите `GenerationConfig(rng_engine="pcg64")`. При смене движка тот же seed даёт другой ряд. Сохраните манифест для повтора.
 
-[Руководство по терминалу](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/) · [PriceGenerator 2.3.308](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-3/) · [Демо](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Замеры на Linux и Windows](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#rng-benchmark)
+[Руководство по терминалу](https://fuzzy-technologies.com/PriceGenerator/ru/preview-2-3/) · [PriceGenerator 2.3.311](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-3/) · [Демо](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Замеры на Linux и Windows](https://fuzzy-technologies.com/PriceGenerator/ru/experiments/#rng-benchmark)
 
 **Промпт для ИИ-агента**
 
-> В пустой папке запусти установленный PriceGenerator 2.3.308 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
+> В пустой папке запусти установленный PriceGenerator 2.3.311 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
 
 ## Установка
 
-Для PriceGenerator 2.3.308 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
+Для PriceGenerator 2.3.311 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — `pricegenerator==2.2.1`.
 
-Базовой установки [PriceGenerator 2.3.308](https://pypi.org/project/pricegenerator/2.3.308/) достаточно для CSV, интерактивного HTML и SVG. Для прямого экспорта в PNG и JPEG установите дополнение `export`.
+Базовой установки [PriceGenerator 2.3.311](https://pypi.org/project/pricegenerator/2.3.311/) достаточно для CSV, интерактивного HTML и SVG. Для прямого экспорта в PNG и JPEG установите дополнение `export`.
 
 ```bash
-python -m pip install pricegenerator==2.3.308
-python -m pip install "pricegenerator[export]==2.3.308"  # Для экспорта в PNG и JPEG.
+python -m pip install pricegenerator==2.3.311
+python -m pip install "pricegenerator[export]==2.3.311"  # Для экспорта в PNG и JPEG.
 ```
 
 [PriceGenerator 2.2.1 на PyPI](https://pypi.org/project/pricegenerator/2.2.1/) · [Что нового в 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/) · [Предыдущие выпуски](https://github.com/Fuzzy-Technologies/PriceGenerator/releases)
@@ -120,8 +120,8 @@ python -m pip install -r requirements.txt
 python -m pytest -q tests
 ```
 
-Инструкции для разработчиков собраны в `AGENTS.md` в корне репозитория. [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/ru/) · [Сборка пакета](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#packaging) · [Проверка модели](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#validation)
+Инструкции для разработчиков собраны в `AGENTS.md` в корне репозитория. [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/ru/) · [Сборка пакета](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#packaging) · [Проверка модели](https://fuzzy-technologies.com/PriceGenerator/ru/reference/#validation)
 
 В Python доступны экспериментальные модули `pricegenerator.calibration`, `pricegenerator.evaluation`, `pricegenerator.extended_models` и `pricegenerator.registry` для оценки параметров, сравнения с историей и работы с другими моделями. Большие ряды можно генерировать и записывать по частям с помощью `GenerateChunks` и `WriteCSVChunks`.
 
-[Репозиторий](https://github.com/Fuzzy-Technologies/PriceGenerator) · [Задачи](https://github.com/Fuzzy-Technologies/PriceGenerator/issues) · [Лицензия Apache-2.0](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/LICENSE)
+[Репозиторий](https://github.com/Fuzzy-Technologies/PriceGenerator) · [Задачи](https://github.com/Fuzzy-Technologies/PriceGenerator/issues) · [Лицензия Apache-2.0](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.311/LICENSE)

@@ -142,7 +142,7 @@ project or past releases is unnecessary.
    Trusted Publishing with digital attestations. It has `id-token: write` only;
    build and verification jobs have no publication identity. It never rebuilds
    or uses `skip-existing` to conceal a duplicate upload.
-7. Read back the published [project files](https://pypi.org/project/pricegenerator/2.3.308/#files),
+7. Read back the published [project files](https://pypi.org/project/pricegenerator/2.3.311/#files),
    version, SHA-256 hashes and provenance. Install that exact public version in a
    fresh environment and repeat the modern smoke before declaring release done.
    Record the workflow URL and final artifact hashes in the release evidence.

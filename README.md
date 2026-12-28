@@ -1,8 +1,8 @@
-# PriceGenerator 2.3.308
+# PriceGenerator 2.3.311
 
 ![PriceGenerator terminal workbench showing a synthetic candlestick chart and volume](https://raw.githubusercontent.com/Fuzzy-Technologies/PriceGenerator/5ee4eea325067c60de521143b079aeb2d7112987/docs/assets/FTech-card-PriceGenerator-4.gif)
 
-[English](https://fuzzy-technologies.com/PriceGenerator/) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/) · [Quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) · [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/en/)
+[English](https://fuzzy-technologies.com/PriceGenerator/) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/) · [Quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) · [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/en/)
 
 
 Reproducible synthetic OHLCV scenarios for trading-system tests and quantitative
@@ -28,7 +28,7 @@ On hourly Bitstamp BTC/USD, all 16 fitted runs met the stated tolerances for ret
 Install the package in a fresh virtual environment with CPython 3.13–3.15.
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.311"
 python -m pricegenerator.workbench --preview png
 ```
 
@@ -38,21 +38,21 @@ python -m pricegenerator.workbench --preview png
 
 Python is the default for `regime_v2` and `regime_v3`. For PCG64 pass `--rng-engine pcg64` to `generate` or `monte-carlo`. Save `{"rng_engine":"pcg64"}` as `fast.json` and use `--config fast.json` in either command or the workbench. Explicit CLI flags override JSON. In Python set `GenerationConfig(rng_engine="pcg64")`. The same seed gives a different stream when you switch engines. Keep the manifest for replay.
 
-[Terminal tour](https://fuzzy-technologies.com/PriceGenerator/en/preview-2-3/) · [PriceGenerator 2.3.308](https://fuzzy-technologies.com/PriceGenerator/en/release-2-3/) · [Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Linux and Windows benchmark](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark)
+[Terminal tour](https://fuzzy-technologies.com/PriceGenerator/en/preview-2-3/) · [PriceGenerator 2.3.311](https://fuzzy-technologies.com/PriceGenerator/en/release-2-3/) · [Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Linux and Windows benchmark](https://fuzzy-technologies.com/PriceGenerator/en/experiments/#rng-benchmark)
 
 **Prompt for a coding agent**
 
-> In a fresh directory, use the installed PriceGenerator 2.3.308 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
+> In a fresh directory, use the installed PriceGenerator 2.3.311 CLI. Generate 160 one-minute regime_v3 candles with seed 42 and PCG64. Save CSV and manifest. Replay in chunks of 37. Compare both CSV files byte for byte and report any mismatch. Save an offline chart without opening a browser. Report the package version, engine, row count and output paths.
 
 ## Install
 
-PriceGenerator 2.3.308 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
+PriceGenerator 2.3.311 requires CPython 3.13, 3.14 or 3.15. On Python 3.10–3.12, use the last compatible release, `pricegenerator==2.2.1`.
 
-The base [PriceGenerator 2.3.308 package](https://pypi.org/project/pricegenerator/2.3.308/) covers CSV, offline HTML and SVG. Add the `export` extra for direct PNG or JPEG output.
+The base [PriceGenerator 2.3.311 package](https://pypi.org/project/pricegenerator/2.3.311/) covers CSV, offline HTML and SVG. Add the `export` extra for direct PNG or JPEG output.
 
 ```bash
-python -m pip install pricegenerator==2.3.308
-python -m pip install "pricegenerator[export]==2.3.308"  # Optional PNG/JPEG.
+python -m pip install pricegenerator==2.3.311
+python -m pip install "pricegenerator[export]==2.3.311"  # Optional PNG/JPEG.
 ```
 
 [PriceGenerator 2.2.1 on PyPI](https://pypi.org/project/pricegenerator/2.2.1/) · [What's new in 2.2.1](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) ·
@@ -105,7 +105,7 @@ estimates include reasons, rather than fabricated finite values.
 Use `view=False` in batch jobs. SVG needs an explicit `.svg` destination; PNG and
 JPEG additionally need `[export]`. `analysis=True` explicitly attaches financial
 overlays and diagnostics. `DisplayChart(prices)` embeds HTML in a notebook;
-install `pricegenerator[notebook]==2.3.308` if the host lacks notebook tooling. Charts contain one
+install `pricegenerator[notebook]==2.3.311` if the host lacks notebook tooling. Charts contain one
 translucent corporate wordmark in the price panel. See [chart guide](https://fuzzy-technologies.com/PriceGenerator/en/reference/#charts).
 
 ## Command line
@@ -166,4 +166,4 @@ Large-data adapters are `GenerateChunks` and `WriteCSVChunks`.
 
 [Repository](https://github.com/Fuzzy-Technologies/PriceGenerator) ·
 [Issues](https://github.com/Fuzzy-Technologies/PriceGenerator/issues) ·
-[Apache-2.0 license](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.308/LICENSE) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/)
+[Apache-2.0 license](https://github.com/Fuzzy-Technologies/PriceGenerator/blob/v2.3.311/LICENSE) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/)

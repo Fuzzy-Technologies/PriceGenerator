@@ -2,13 +2,13 @@
 layout: default
 lang: en
 route: preview-2-3
-title: "PriceGenerator 2.3.308 in pictures"
+title: "PriceGenerator 2.3.311 in pictures"
 description: "Preview candles in a terminal, export a million rows and inspect two fuzzy indicators on the same candle."
 permalink: /en/preview-2-3/
 ---
 # From the terminal to the chart
 
-[PriceGenerator 2.3.308](release-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[PriceGenerator 2.3.311](release-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 Pause the video at any step or follow the screenshots below. Export times are shortened in the recording. Presets were added later. Step 3 shows how to save and reopen one.
 
@@ -27,7 +27,7 @@ Install the package in a fresh virtual environment with CPython 3.13–3.15. Sav
 ```
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.311"
 python -m pricegenerator.workbench --config demo.json --preview png
 ```
 
