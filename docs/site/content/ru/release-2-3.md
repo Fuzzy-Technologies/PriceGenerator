@@ -2,30 +2,30 @@
 layout: default
 lang: ru
 route: release-2-3
-title: "PriceGenerator 2.3 · От 48 свечей до миллиона"
-description: "Черновик выпуска · CPython 3.13–3.15 · Английский и русский"
+title: "PriceGenerator 2.3"
+description: "Посмотрите свечи в терминале, выгрузите миллион строк и повторите тот же сценарий."
 permalink: /ru/release-2-3/
 ---
-# PriceGenerator 2.3 · От 48 свечей до миллиона
+# PriceGenerator 2.3
 
 ![Терминал PriceGenerator с графиками цены и объёма](../../../assets/FTech-card-PriceGenerator-4.png)
 
-**Черновик выпуска · CPython 3.13–3.15 · Английский и русский**
+**Предварительная версия**
 
-Сначала посмотрите на 48 свечей. Измените seed прямо в терминале и проследите, как меняются цена и объём. Сохраните удачный сценарий вместе с манифестом, чтобы коллега мог воспроизвести его до последней свечи.
+Начните с 48 свечей. Измените seed и нажмите **F2**, чтобы обновить графики цены и объёма. Сохраните сценарий и манифест, чтобы коллега мог повторить эксперимент до последней свечи.
 
-[Демо терминала](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[Иллюстрированное руководство](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 ![От выбора движка до записи графика и отмены большой выгрузки](../../../assets/preview-2-3/terminal-tour.gif)
 
-[Видео без звука · MP4 · 21,6 с](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Быстрый старт для людей и агентов](quick-start.md) · [Windows Terminal в окнах 80×24 и 120×32](preview-2-3.md#windows-terminal)
+[Демо](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Быстрый старт](quick-start.md) · [Windows Terminal](preview-2-3.md#windows-terminal)
 
 ## Запуск в терминале
 
-Установите [2.3.dev298](https://pypi.org/project/pricegenerator/2.3.dev298/) в чистое виртуальное окружение. Для Python 3.10–3.12 сохраните 2.2.1.
+Установите [2.3.dev302](https://pypi.org/project/pricegenerator/2.3.dev302/) в чистое виртуальное окружение с CPython 3.13–3.15. Для Python 3.10–3.12 используйте версию 2.2.1.
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev298"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev302"
 python -m pricegenerator.workbench --preview png
 ```
 

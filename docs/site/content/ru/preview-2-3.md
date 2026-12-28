@@ -10,13 +10,13 @@ permalink: /ru/preview-2-3/
 
 [Черновик релиза 2.3](release-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
-Запись сделана в Linux xterm с поддержкой Sixel. Поставьте видео на паузу для чтения или пролистайте снимки ниже. Ожидание при экспорте сокращено. Видео и GIF сняты до появления пресетов. Новые клавиши показаны на шаге 3.
+Поставьте видео на паузу в нужном месте или пролистайте снимки ниже. Ожидание при экспорте мы сократили. Пресеты появились после записи. На шаге 3 показано, как сохранить и открыть пресет.
 
 <video controls playsinline preload="none" style="width:100%" poster="{{ '/docs/assets/preview-2-3/terminal-png.png' | relative_url }}" aria-label="Демонстрация терминала PriceGenerator">
   <source src="{{ '/docs/assets/preview-2-3/terminal-tour.mp4' | relative_url }}" type="video/mp4">
 </video>
 
-[MP4 · 21,6 с · без звука](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [GIF · 13 кадров](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.gif)
+[Демо](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Анимация](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.gif)
 
 ## 1. Откройте минутные свечи
 

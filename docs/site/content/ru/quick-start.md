@@ -27,7 +27,7 @@ python -m pricegenerator.workbench --preview png
 
 **F5** сохраняет настройки в `scenario.preset.json`. Измените seed, затем нажмите **F6** и **F2**, чтобы вернуть настройки и обновить график. Этот же файл можно передать команде `generate --config`.
 
-[Демо терминала · MP4 & GIF](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[Как пользоваться терминалом](preview-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 ### Как включить PCG64
 

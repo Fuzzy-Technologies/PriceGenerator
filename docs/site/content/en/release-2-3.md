@@ -2,30 +2,30 @@
 layout: default
 lang: en
 route: release-2-3
-title: "PriceGenerator 2.3 · From 48 candles to a million"
-description: "Development preview · CPython 3.13–3.15 · English and Russian"
+title: "PriceGenerator 2.3"
+description: "Preview candles in the terminal, export a million rows and replay the same market."
 permalink: /en/release-2-3/
 ---
-# PriceGenerator 2.3 · From 48 candles to a million
+# PriceGenerator 2.3
 
 ![PriceGenerator terminal workbench with price and volume charts](../../../assets/FTech-card-PriceGenerator-4.png)
 
-**Development preview · CPython 3.13–3.15 · English and Russian**
+**Development preview**
 
-Try a market scenario on 48 candles before committing to a million. Change the seed in the terminal, see the price and volume redraw, then export the same experiment for a colleague to replay.
+Start with 48 candles. Change the seed and press **F2** to redraw the price and volume charts. Save the scenario and its manifest so a colleague can replay the same market down to the last candle.
 
-[Terminal tour](preview-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[Illustrated guide](preview-2-3.md) · [Explore 160 candles offline](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Explore 32 Monte Carlo paths](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 ![Terminal tour from engine selection to export and cancellation](../../../assets/preview-2-3/terminal-tour.gif)
 
-[Silent video · MP4 · 21.6 s](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start for people and agents](quick-start.md) · [Windows Terminal at 80×24 and 120×32](preview-2-3.md#windows-terminal)
+[Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start](quick-start.md) · [Windows Terminal](preview-2-3.md#windows-terminal)
 
 ## Start in the terminal
 
-Try [2.3.dev298](https://pypi.org/project/pricegenerator/2.3.dev298/) in a fresh virtual environment. For Python 3.10–3.12 keep 2.2.1.
+Try [2.3.dev302](https://pypi.org/project/pricegenerator/2.3.dev302/) in a fresh virtual environment with CPython 3.13–3.15. For Python 3.10–3.12 keep 2.2.1.
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev298"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev302"
 python -m pricegenerator.workbench --preview png
 ```
 
