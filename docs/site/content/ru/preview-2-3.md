@@ -2,13 +2,13 @@
 layout: default
 lang: ru
 route: preview-2-3
-title: "PriceGenerator 2.3.308 в картинках"
+title: "PriceGenerator 2.3.311 в картинках"
 description: "Посмотрите свечи в терминале, выгрузите миллион строк и сравните два нечётких индикатора на одной свече."
 permalink: /ru/preview-2-3/
 ---
 # От терминала до графика
 
-[PriceGenerator 2.3.308](release-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
+[PriceGenerator 2.3.311](release-2-3.md) · [Открыть 160 свечей и оба индикатора](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/pricegenerator-2.3-demo.html) · [Посмотреть квантили 32 траекторий](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/monte-carlo-32.html)
 
 Поставьте видео на паузу в нужном месте или пролистайте снимки ниже. Ожидание при экспорте мы сократили. Пресеты появились после записи. На шаге 3 показано, как сохранить и открыть пресет.
 
@@ -27,7 +27,7 @@ permalink: /ru/preview-2-3/
 ```
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.311"
 python -m pricegenerator.workbench --config demo.json --preview png
 ```
 

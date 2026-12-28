@@ -10,9 +10,9 @@ redirect_from:
 # Быстрый старт с PriceGenerator
 {: id="первый-прогон-pricegenerator" }
 
-Посмотрите демо терминала на 160 свечах или [сгенерируйте ряд на 240 свечах](#install). [Как устроена модель](https://fuzzy-technologies.com/PriceGenerator/ru/scenario-guide/) · [PriceGenerator 2.3.308](release-2-3.md)
+Посмотрите демо терминала на 160 свечах или [сгенерируйте ряд на 240 свечах](#install). [Как устроена модель](https://fuzzy-technologies.com/PriceGenerator/ru/scenario-guide/) · [PriceGenerator 2.3.311](release-2-3.md)
 
-Для PriceGenerator 2.3.308 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — [`pricegenerator==2.2.1`](https://pypi.org/project/pricegenerator/2.2.1/). [Архив 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/)
+Для PriceGenerator 2.3.311 нужен CPython 3.13, 3.14 или 3.15. Для Python 3.10–3.12 последняя совместимая версия — [`pricegenerator==2.2.1`](https://pypi.org/project/pricegenerator/2.2.1/). [Архив 2.2.1](https://fuzzy-technologies.com/PriceGenerator/ru/release-2-2/)
 {: #stable-221 }
 
 ## Попробуйте 2.3 в терминале
@@ -20,7 +20,7 @@ redirect_from:
 Установите пакет в чистое виртуальное окружение с CPython 3.13–3.15.
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.311"
 python -m pricegenerator.workbench --preview png
 ```
 
@@ -50,25 +50,25 @@ candles = Generate(config)
 assert len(candles) == config.horizon
 ```
 
-[Замеры на Linux и Windows](experiments.md#rng-benchmark) · [PriceGenerator 2.3.308](release-2-3.md)
+[Замеры на Linux и Windows](experiments.md#rng-benchmark) · [PriceGenerator 2.3.311](release-2-3.md)
 
 ### Промпт для ИИ-агента
 
-> В пустой папке запусти установленный PriceGenerator 2.3.308 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
+> В пустой папке запусти установленный PriceGenerator 2.3.311 через CLI. Сгенерируй 160 минутных свечей regime_v3 с seed 42 и PCG64. Сохрани CSV и манифест. Повтори по 37 свечей за шаг. Сравни CSV побайтно и сообщи о расхождениях. Сохрани HTML без запуска браузера. Выведи версию пакета, движок, число строк и пути к файлам.
 
-## Установка PriceGenerator 2.3.308
+## Установка PriceGenerator 2.3.311
 {: #install }
 
-Для [PriceGenerator 2.3.308 на PyPI](https://pypi.org/project/pricegenerator/2.3.308/) нужен CPython 3.13–3.15. Создайте виртуальное окружение с помощью установленного у вас Python.
+Для [PriceGenerator 2.3.311 на PyPI](https://pypi.org/project/pricegenerator/2.3.311/) нужен CPython 3.13–3.15. Создайте виртуальное окружение с помощью установленного у вас Python.
 
 ```sh
 python -m venv .venv
 ```
 
-В Windows PowerShell активируйте окружение командой `.\.venv\Scripts\Activate.ps1`. В Linux и macOS выполните `. .venv/bin/activate`. Затем установите пакет. Команда проверки версии должна вывести `2.3.308`.
+В Windows PowerShell активируйте окружение командой `.\.venv\Scripts\Activate.ps1`. В Linux и macOS выполните `. .venv/bin/activate`. Затем установите пакет. Команда проверки версии должна вывести `2.3.311`.
 
 ```sh
-python -m pip install pricegenerator==2.3.308
+python -m pip install pricegenerator==2.3.311
 python -m pip check
 python -I -c "from importlib.metadata import version; print(version('pricegenerator'))"
 mkdir pg-example

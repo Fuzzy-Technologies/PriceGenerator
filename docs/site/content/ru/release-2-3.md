@@ -2,11 +2,11 @@
 layout: default
 lang: ru
 route: release-2-3
-title: "PriceGenerator 2.3.308"
+title: "PriceGenerator 2.3.311"
 description: "Посмотрите свечи в терминале, выгрузите миллион строк и повторите тот же сценарий."
 permalink: /ru/release-2-3/
 ---
-# PriceGenerator 2.3.308
+# PriceGenerator 2.3.311
 
 ![Терминал PriceGenerator с графиками цены и объёма](../../../assets/FTech-card-PriceGenerator-4.png)
 
@@ -16,14 +16,14 @@ permalink: /ru/release-2-3/
 
 ![От выбора движка до записи графика и отмены большой выгрузки](../../../assets/preview-2-3/terminal-tour.gif)
 
-[Демо](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Быстрый старт](quick-start.md) · [Windows Terminal](preview-2-3.md#windows-terminal) · [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/ru/)
+[Демо](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Быстрый старт](quick-start.md) · [Windows Terminal](preview-2-3.md#windows-terminal) · [Справочник Python API](https://fuzzy-technologies.com/PriceGenerator/api/2.3.311/ru/)
 
 ## Запуск в терминале
 
-Установите [PriceGenerator 2.3.308](https://pypi.org/project/pricegenerator/2.3.308/) в чистое виртуальное окружение с CPython 3.13–3.15. Для Python 3.10–3.12 используйте `pricegenerator==2.2.1`.
+Установите [PriceGenerator 2.3.311](https://pypi.org/project/pricegenerator/2.3.311/) в чистое виртуальное окружение с CPython 3.13–3.15. Для Python 3.10–3.12 используйте `pricegenerator==2.2.1`.
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.311"
 python -m pricegenerator.workbench --preview png
 ```
 
