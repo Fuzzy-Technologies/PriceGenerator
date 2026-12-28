@@ -51,7 +51,7 @@ def CheckRef(tag, version, publish=False):
         raise ReleaseError("The 2.1.0 GitHub pre-release cannot be published to PyPI")
 
     if publish and (".dev" in version or "+" in version):
-        raise ReleaseError("Development and local versions cannot be published by this workflow")
+        raise ReleaseError("Development and local versions cannot be published from master")
 
     head = Git("rev-parse", "HEAD")
     master = Git("rev-parse", "refs/remotes/origin/master")
@@ -64,6 +64,28 @@ def CheckRef(tag, version, publish=False):
         raise ReleaseError("Source checkout contains tracked changes or nonignored untracked files")
 
     return head
+
+
+def CheckDevelopmentRef(request, version):
+    """Bind an explicit development publication request to the current clean develop commit."""
+
+    if not isinstance(version, str) or not re.fullmatch(r"(?:(?:0|[1-9][0-9]*)\.){3}dev[1-9][0-9]*", version):
+        raise ReleaseError("Expected a canonical X.Y.Z.devN version with a positive build number")
+
+    prefix = f"dev/{version}/"
+
+    if not isinstance(request, str) or not request.startswith(prefix) or not re.fullmatch(r"[a-f0-9]{40}", request[len(prefix):]):
+        raise ReleaseError("Development requests must specify dev/<exact-version>/<full-commit>")
+
+    commit = request[len(prefix):]
+
+    if Git("rev-parse", "HEAD") != commit or Git("rev-parse", "refs/remotes/origin/develop") != commit:
+        raise ReleaseError("Development request must match both HEAD and origin/develop")
+
+    if Git("status", "--porcelain"):
+        raise ReleaseError("Development checkout must be clean")
+
+    return commit
 
 
 def CheckArtifacts(directory, version):
@@ -118,11 +140,14 @@ def CheckArtifacts(directory, version):
     return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in archives}
 
 
-def CheckCI(pages, commit):
+def CheckCI(pages, commit, branch=None):
     """Require the latest quality and Canvas workflow runs for one exact commit."""
 
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ReleaseError("CI evidence requires an exact lowercase 40-character commit SHA")
+
+    if branch not in (None, "master", "develop"):
+        raise ReleaseError("CI evidence must identify a release branch")
 
     if isinstance(pages, dict):
         pages = [pages]
@@ -142,6 +167,9 @@ def CheckCI(pages, commit):
 
     for path in (".github/workflows/ci.yml", ".github/workflows/chart-runtime.yml"):
         candidates = [run for run in runs if isinstance(run, dict) and run.get("path") == path and run.get("head_sha") == commit]
+
+        if branch is not None:
+            candidates = [run for run in candidates if run.get("event") == "push" and run.get("head_branch") == branch]
 
         if not candidates:
             raise ReleaseError(f"Missing CI evidence for {path} at {commit}; run the quality and chart runtime gates first")
@@ -165,21 +193,30 @@ def Main():
     """Run read-only release checks and optionally record artifact hashes."""
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--tag")
+    target.add_argument("--development")
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--artifacts", type=Path)
     parser.add_argument("--ci-runs", type=Path)
     parser.add_argument("--commit")
+    parser.add_argument("--branch", choices=("master", "develop"))
     parser.add_argument("--version-file", type=Path, default=Path("pricegenerator/_version.py"))
     arguments = parser.parse_args()
     version = ReadVersion(arguments.version_file)
     evidence = {"version": version}
 
-    if arguments.tag:
+    if arguments.publish and arguments.tag is None and arguments.development is None:
+        parser.error("--publish requires an explicit target")
+
+    if arguments.tag is not None:
         evidence["commit"] = CheckRef(arguments.tag, version, arguments.publish)
 
+    if arguments.development is not None:
+        evidence["commit"] = CheckDevelopmentRef(arguments.development, version)
+
     if arguments.ci_runs:
-        evidence["ci"] = CheckCI(json.loads(arguments.ci_runs.read_text(encoding="utf-8")), arguments.commit or "")
+        evidence["ci"] = CheckCI(json.loads(arguments.ci_runs.read_text(encoding="utf-8")), arguments.commit or "", arguments.branch)
 
     if arguments.artifacts:
         hashes = CheckArtifacts(arguments.artifacts, version)

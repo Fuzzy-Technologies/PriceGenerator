@@ -11,11 +11,11 @@ PyPI publication of both GitHub pre-releases.
 
 
 Release code lives in `.github/workflows/release.yml`. It runs **only by manual
-dispatch on `master`**. A push, branch name, tag push, PR, or ordinary CI run
-never uploads a package. The removed Travis workflow is no longer a release
-path. `pricegenerator/_version.py` remains the sole version source.
-Future releases need separately reviewed version changes. Unreleased development
-versions use a `.devN` suffix and can be verified but cannot publish.
+dispatch**. A push, tag or PR never uploads a package. Keep the reviewed
+version in `pricegenerator/_version.py`. Stable releases require a tag at
+`master` HEAD. The separate development path accepts only a numbered
+`.devN` build at the exact `develop` HEAD. Neither path publishes a local
+version or promotes code between branches.
 
 ## Configure the existing PyPI project
 
@@ -55,7 +55,30 @@ revoke obsolete upload tokens in their account/service settings and remove an
 old Trusted Publisher only if one exists and is no longer used. Deleting the
 project or past releases is unnecessary.
 
-## Review candidates before enabling publication
+## Verify a development build before promotion
+
+1. Review the version change on a PR into `develop`. Use a fresh positive
+   build number. Reserve `.dev0` for local work. Wait for successful quality
+   and chart workflow runs triggered by the push to `develop`.
+2. Select `develop` in the release workflow. The existing **tag** input also
+   accepts `dev/2.3.0.dev1/<full develop SHA>` for this branch. Substitute the
+   actual version and all 40 lowercase hex digits. No Git tag is created.
+   Leave **publish** off to test the distribution pair without uploading.
+3. Publication requires explicit owner authorization and a protected
+   `pypi` environment that permits this branch. If the owner permits a
+   one-time exception, add only the exact `develop` branch, retain the
+   reviewer and bypass rules, and remove that exception after the attempt
+   even if it fails or is cancelled.
+4. With **publish** on, review the exact run's checksums and installed tests
+   on all supported Python versions before approving the deployment.
+   The job rechecks the branch tip and checksum manifest after approval.
+5. Match both published file hashes and install the exact development version
+   with `python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.0.dev1"`
+   in a fresh environment outside the checkout. Adjust the pin for each build.
+   Record independent acceptance before promotion. Keep the stable tag,
+   GitHub Release, Pages and stable API aliases unchanged.
+
+## Review stable candidates before enabling publication
 
 1. Merge the reviewed implementation through `develop` into `master`, including
    the final reviewed version literal and release notes. Require green Python
