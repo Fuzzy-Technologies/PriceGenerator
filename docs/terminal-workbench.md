@@ -5,9 +5,11 @@
 Install the candidate wheel with the optional `terminal` extra in a fresh environment and start it from a working directory for new outputs.
 
 ```bash
-python -m pip install "./pricegenerator-2.3.0.dev0-py3-none-any.whl[terminal]"
+python -m pip install "./pricegenerator-2.3.0.dev1-py3-none-any.whl[terminal]"
 python -m pricegenerator.workbench
 ```
+
+When switching development builds, load the saved preset with **F6**, change **Output prefix** to an unused name and press **F3**. Keep the original package and environment to replay an older development manifest exactly.
 
 The workbench runs offline and writes local files. The standard `pricegenerator` command supports batch jobs with a core-only install. This experiment uses Textual 8.2.8. It adapts the persistent cyan wordmark and scope strip, rules and focus cues, green and violet data, keyboard strip, and responsive help from TKSBrokerAPI 2.3. [Walkthrough and screenshots](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/315#issuecomment-7801759489) · [Portfolio and depth view](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/330#issuecomment-7781057755) · [Layout source #501](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/3922bbe8b0cc097b293f23f643bc0d90d7849388/tksbrokerapi/terminal_layout.py) · [Table source #508](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/7e80bbf41e38c4256c0bc249f12621ab5a22f052/tksbrokerapi/terminal_tables.py)
 
@@ -24,7 +26,7 @@ The parent directory must exist. Output publication creates new names exclusivel
 
 Presets use the existing `GenerationConfig` JSON format. Open one at startup with `python -m pricegenerator.workbench --config preset.json` or generate the same scenario with `pricegenerator generate --config preset.json --output candles.csv`. Try the [minute count scenario](examples/workbench-presets/minute-counts.json) with Python or the [hourly shock scenario](examples/workbench-presets/hourly-shocks.json) with PCG64 and custom price, shock and volume settings.
 
-For an in-terminal PNG preview, run `python -m pip install "./pricegenerator-2.3.0.dev0-py3-none-any.whl[terminal-png]"` and then `python -m pricegenerator.workbench --preview png`. F2 renders the same 48-candle preview with PriceGenerator's existing PNG exporter and keeps the image in memory. The preview uses Sixel, which Windows Terminal added in version 1.22. The workbench falls back to the text chart when Sixel is unavailable, the required dependencies are missing, or `NO_COLOR` is set. This includes Kitty-only terminals because the widget's capability probe cannot reliably verify the graphics response or support for the required image placeholders. F4 still saves the interactive HTML file. [Terminal support matrix](https://pypi.org/project/textual-image/)
+For an in-terminal PNG preview, run `python -m pip install "./pricegenerator-2.3.0.dev1-py3-none-any.whl[terminal-png]"` and then `python -m pricegenerator.workbench --preview png`. F2 renders the same 48-candle preview with PriceGenerator's existing PNG exporter and keeps the image in memory. The preview uses Sixel, which Windows Terminal added in version 1.22. The workbench falls back to the text chart when Sixel is unavailable, the required dependencies are missing, or `NO_COLOR` is set. This includes Kitty-only terminals because the widget's capability probe cannot reliably verify the graphics response or support for the required image placeholders. F4 still saves the interactive HTML file. [Terminal support matrix](https://pypi.org/project/textual-image/)
 
 The optional display adapter uses `textual-image` 0.14.4 (LGPL-3.0-or-later). It is installed separately from the core and the text workbench.
 
@@ -46,6 +48,6 @@ In PowerShell set `$env:PRICEGENERATOR_WORKBENCH_LONG = '1'` before the last tes
 
 The Linux observation used CPython 3.14.11 and an `xterm-256color` PTY with `NO_COLOR=1`. At 80×24 → 120×32 → 80×24, the scenario and focus survived F1 help and resize. The observer checked CSV and manifest parity with the CLI, interactive HTML export, replay, and restoration of terminal modes on exit. One observed F2 refresh took 20 ms from key input to decoded output. The installed test-driver run separately measured 9 ms and 4 ms to prepare previews for 150 and 1,000,001 candles. It displayed an ETA of 10 seconds after 20,000 candles and finished the export in 13.30 seconds. These timings describe those runs.
 
-[Windows Terminal 1.25.3551.0](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/226#issuecomment-8129323045) on Windows 11 Pro build 26300 displayed Sixel previews at 80×24 and 120×32 on `020b77fc`. The installed package ran with CPython 3.14.7. Presets, export, replay and cancellation were exercised with console key events. Windows UI Automation exposed field text. Spoken feedback was not tested.
+[Windows Terminal 1.25.3551.0](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/226#issuecomment-8129323045) on Windows 11 Pro build 26300 displayed Sixel previews at 80×24 and 120×32 on `020b77fc`. The installed package ran with CPython 3.14.7. Presets, export, replay and cancellation were exercised with console key events. Windows UI Automation exposed field text.
 
 For exact reproduction, keep the CSV alongside the manifest and record the environment. Generating from the same 160-candle preset on Linux with CPython 3.14.11 changed the low of candle 13 and the high of candle 100 by one floating-point step each. Even with `--allow-environment-change`, replay rejected the fingerprint mismatch and left no output file.
