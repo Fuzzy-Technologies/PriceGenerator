@@ -16,7 +16,7 @@ permalink: /ru/release-2-3/
 
 ![От выбора движка до записи графика и отмены большой выгрузки](../../../assets/preview-2-3/terminal-tour.gif)
 
-[Видео с паузой и перемоткой · MP4](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Быстрый старт для людей и агентов](quick-start.md) · [Windows Terminal в окнах 80×24 и 120×32](preview-2-3.md#windows-terminal)
+[Видео без звука · MP4 · 21,6 с](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Быстрый старт для людей и агентов](quick-start.md) · [Windows Terminal в окнах 80×24 и 120×32](preview-2-3.md#windows-terminal)
 
 ## Запуск в терминале
 

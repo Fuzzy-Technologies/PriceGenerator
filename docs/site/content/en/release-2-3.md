@@ -16,7 +16,7 @@ Try a market scenario on 48 candles before committing to a million. Change the s
 
 ![Terminal tour from engine selection to export and cancellation](../../../assets/preview-2-3/terminal-tour.gif)
 
-[Pause or scrub the video · MP4](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start for people and agents](quick-start.md) · [Windows Terminal at 80×24 and 120×32](preview-2-3.md#windows-terminal)
+[Silent video · MP4 · 21.6 s](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start for people and agents](quick-start.md) · [Windows Terminal at 80×24 and 120×32](preview-2-3.md#windows-terminal)
 
 ## Start in the terminal
 

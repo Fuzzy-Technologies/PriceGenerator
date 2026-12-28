@@ -16,7 +16,7 @@ Follow a real Linux xterm session with Sixel. Pause the video to read any screen
   <source src="{{ '/docs/assets/preview-2-3/terminal-tour.mp4' | relative_url }}" type="video/mp4">
 </video>
 
-[MP4 · 21.6 s](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [GIF · 13 frames](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.gif)
+[Silent MP4 · 21.6 s](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [GIF · 13 frames](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.gif)
 
 ## 1. Start with one-minute candles
 
