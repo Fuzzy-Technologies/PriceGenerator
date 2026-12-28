@@ -8,6 +8,8 @@ permalink: /ru/release-2-3/
 ---
 # PriceGenerator 2.3 · От 48 свечей до миллиона
 
+![Терминал PriceGenerator с графиками цены и объёма](../../../assets/FTech-card-PriceGenerator-4.png)
+
 **Черновик выпуска · CPython 3.13–3.15 · Английский и русский**
 
 Сначала посмотрите на 48 свечей. Измените seed прямо в терминале и проследите, как меняются цена и объём. Сохраните удачный сценарий вместе с манифестом, чтобы коллега мог воспроизвести его до последней свечи.
@@ -20,10 +22,10 @@ permalink: /ru/release-2-3/
 
 ## Запуск в терминале
 
-Используйте чистое виртуальное окружение в корне [рабочей копии 2.3 с пресетами](https://github.com/Fuzzy-Technologies/PriceGenerator/tree/b5925d369a42ca5a776d1b4f6939a4b39ee52143). Для Python 3.10–3.12 сохраните 2.2.1.
+Установите [2.3.dev298](https://pypi.org/project/pricegenerator/2.3.dev298/) в чистое виртуальное окружение. Для Python 3.10–3.12 сохраните 2.2.1.
 
 ```sh
-python -m pip install ".[terminal-png,fuzzy]"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev298"
 python -m pricegenerator.workbench --preview png
 ```
 

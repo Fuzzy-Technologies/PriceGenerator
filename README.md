@@ -1,6 +1,6 @@
 # PriceGenerator
 
-![PriceGenerator by Fuzzy Technologies. Synthetic market data generator.](https://fuzzy-technologies.com/PriceGenerator/docs/assets/pricegenerator-product-card.webp)
+![PriceGenerator terminal workbench showing a synthetic candlestick chart and volume](https://raw.githubusercontent.com/Fuzzy-Technologies/PriceGenerator/5ee4eea325067c60de521143b079aeb2d7112987/docs/assets/FTech-card-PriceGenerator-4.gif)
 
 [English](https://fuzzy-technologies.com/PriceGenerator/) · [Русский](https://fuzzy-technologies.com/PriceGenerator/ru/) · [Quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) · [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/)
 
