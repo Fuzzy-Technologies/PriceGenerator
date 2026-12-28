@@ -7,7 +7,7 @@ from tools import release_verify
 
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
-VERSION = "2.3.0.dev1"
+VERSION = "2.3.dev298"
 WORKFLOWS = (".github/workflows/ci.yml", ".github/workflows/chart-runtime.yml")
 
 
@@ -19,7 +19,7 @@ def FakeCheckout(monkeypatch, head=SHA, develop=SHA, status=""):
     monkeypatch.setattr(release_verify, "Git", lambda *arguments: results[arguments])
 
 
-@pytest.mark.parametrize("version", [VERSION, "0.0.0.dev12"])
+@pytest.mark.parametrize("version", [VERSION, "0.0.dev112"])
 def test_AcceptExactCleanDevelopmentCheckout(version, monkeypatch):
     """Allow canonical development versions on the exact clean develop checkout."""
 
@@ -35,6 +35,7 @@ def test_AcceptExactCleanDevelopmentCheckout(version, monkeypatch):
     (f"dev/{VERSION}/{SHA}/extra", VERSION), (f"dev/2.3.0.dev2/{SHA}", VERSION),
     *[(f"dev/{value}/{SHA}", value) for value in (
         "2.3.0", "2.3.0.dev0", "2.3.0.dev01", "02.3.0.dev1", "2.03.0.dev1", "2.3.00.dev1", "2.3.0.dev1+local",
+        "2.3.dev1", "2.3.dev99", "2.3.dev100", "2.3.dev0101", "02.3.dev298", "2.3.0.dev298",
     )],
 ])
 def test_RejectInvalidDevelopmentInputBeforeGit(request_value, version, monkeypatch):
@@ -94,3 +95,65 @@ def test_RejectUnscopedGreenEvidenceForEitherGate(path, changes):
 
     with pytest.raises(release_verify.ReleaseError):
         release_verify.CheckCI({"workflow_runs": runs}, SHA, branch="develop")
+
+
+def PushEvidence(branch, commit=SHA):
+    """Include unrelated larger run numbers to catch cross-workflow version selection."""
+
+    return {"workflow_runs": [
+        CIRun(WORKFLOWS[0], branch, head_sha=commit, run_number=198, run_attempt=2),
+        CIRun(WORKFLOWS[1], branch, head_sha=commit, run_number=700),
+        CIRun(WORKFLOWS[0], branch, head_sha=commit, run_number=800, event="workflow_dispatch"),
+        CIRun(".github/workflows/release.yml", branch, head_sha=commit, run_number=900),
+    ]}
+
+
+@pytest.mark.parametrize("publish", [False, True])
+@pytest.mark.parametrize(("branch", "version"), [("develop", "2.3.dev298"), ("master", "2.3.298")])
+def test_NumberReleaseFromQualityPushOnly(tmp_path, monkeypatch, publish, branch, version):
+    """Bind verification and publication to the same successful branch push."""
+
+    path = tmp_path / "_version.py"
+    path.write_text('__version__ = "2.3.0.dev0"\n', encoding="utf-8")
+    target = {"development": f"dev/{version}/{SHA}"} if branch == "develop" else {"tag": f"v{version}"}
+    results = {("rev-parse", "HEAD"): SHA, ("rev-parse", f"refs/remotes/origin/{branch}"): SHA,
+               ("rev-parse", "--verify", "refs/tags/v2.3.298^{commit}"): SHA, ("status", "--porcelain"): ""}
+    monkeypatch.setattr(release_verify, "Git", lambda *arguments: results[arguments])
+    actual = release_verify.PrepareRelease(path, PushEvidence(branch), SHA, branch, publish=publish, **target)
+    assert actual["commit"] == SHA and actual["run_number"] == 198, "Expected the quality push for the approved commit"
+    assert actual["version"] == release_verify.ReadVersion(path) == version, "Release metadata and checkout disagree"
+
+
+@pytest.mark.parametrize(("branch", "commit", "target"), [
+    ("master", SHA, {"development": f"dev/{VERSION}/{SHA}"}),
+    ("develop", SHA, {"tag": "v2.3.298"}),
+    ("master", SHA, {"tag": "v2.3.299"}),
+    ("develop", SHA, {"development": f"dev/2.3.dev299/{SHA}"}),
+    ("develop", OTHER_SHA, {"development": f"dev/{VERSION}/{SHA}"}),
+    ("develop", SHA, {"development": f"dev/{VERSION}/{SHA}", "tag": "v2.3.298"}),
+    ("develop", SHA, {}),
+])
+def test_KeepSourceCleanOnMismatchedRelease(tmp_path, monkeypatch, branch, commit, target):
+    """Reject wrong versions, channels and CI identities before stamping the checkout."""
+
+    path = tmp_path / "_version.py"
+    original = b'__version__ = "2.3.0.dev0"\n'
+    path.write_bytes(original)
+    FakeCheckout(monkeypatch)
+
+    with pytest.raises(release_verify.ReleaseError):
+        release_verify.PrepareRelease(path, PushEvidence(branch, commit), commit, branch, publish=True, **target)
+
+    assert path.read_bytes() == original, "Rejected release request modified the package"
+
+
+@pytest.mark.parametrize("field", ["run_number", "run_attempt"])
+@pytest.mark.parametrize("bad_value", [False, 0, -1, "198", 198.2])
+def test_RejectMalformedQualityIdentity(field, bad_value):
+    """Accept only positive integer workflow identities from the Actions API."""
+
+    pages = PushEvidence("develop")
+    pages["workflow_runs"][0][field] = bad_value
+
+    with pytest.raises(release_verify.ReleaseError):
+        release_verify.CheckCI(pages, SHA, "develop")

@@ -35,6 +35,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: requirements/*.txt
+      - name: Number the package from the quality run
+        shell: bash
+        run: python tools/release_verify.py --build-number "$GITHUB_RUN_NUMBER" --build-ref "$GITHUB_REF"
       - name: Install locked modern tools and runtime
         run: |
           python -m pip install -r requirements/ci.txt
@@ -128,6 +131,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: requirements/*.txt
+      - name: Number the package from the quality run
+        shell: bash
+        run: python tools/release_verify.py --build-number "$GITHUB_RUN_NUMBER" --build-ref "$GITHUB_REF"
       - name: Build and verify Windows installations
         run: |
           python -m pip install -r requirements/ci.txt
@@ -150,6 +156,9 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.14"
+      - name: Number the package from the quality run
+        shell: bash
+        run: python tools/release_verify.py --build-number "$GITHUB_RUN_NUMBER" --build-ref "$GITHUB_REF"
       - name: Exercise the installed wheel with and without Textual
         shell: bash
         env:

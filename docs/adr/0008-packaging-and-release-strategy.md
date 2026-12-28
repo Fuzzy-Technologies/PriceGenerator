@@ -30,6 +30,15 @@ Target state:
 - PyPI Trusted Publishing evaluated/preferred when practical;
 - active project metadata points to Fuzzy Technologies while historical provenance remains intact.
 
+## Numbered builds (2.3, #319)
+
+For GitHub builds, `ci.yml` supplies its run number plus 100. Only `master`
+produces `X.Y.N`. Other branches and PRs produce `X.Y.devN`. A manual release
+reuses the successful push number at the exact `master` or `develop` tip.
+Stamp the canonical literal once before packaging so installed code and
+rebuilds from the sdist never read CI environment variables.
+See the [release procedure](../releasing.md#branches-and-build-numbers).
+
 ## Consequences
 
 - release automation becomes auditable;

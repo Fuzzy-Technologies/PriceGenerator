@@ -2,14 +2,16 @@
 
 [Русский](terminal-workbench-ru.md) · [PriceGenerator research #136](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/136)
 
-Install the candidate wheel with the optional `terminal` extra in a fresh environment and start it from a working directory for new outputs.
+Install the development build with the `terminal` extra in a clean environment. Replace `2.3.dev298` with the actual build version. Launch the workbench in a directory for new files.
 
 ```bash
-python -m pip install "./pricegenerator-2.3.0.dev1-py3-none-any.whl[terminal]"
+python -m pip install "pricegenerator[terminal]==2.3.dev298"
 python -m pricegenerator.workbench
 ```
 
-When switching development builds, load the saved preset with **F6**, change **Output prefix** to an unused name and press **F3**. Keep the original package and environment to replay an older development manifest exactly.
+To install a local wheel, substitute your filename in `python -m pip install "./pricegenerator-2.3.dev298-py3-none-any.whl[terminal]"`.
+
+After installing a new development build, no extra steps are needed in the workbench. Use **F5** to save scenario settings and **F6** to reopen them. To export again after saving `scenario.csv` and `scenario.json`, enter a new **Output prefix** such as `second` before pressing **F3**. This creates `second.csv` and `second.json` and preserves the first pair. For exact replay of a manifest from an older development build, use the original PriceGenerator version and environment.
 
 The workbench runs offline and writes local files. The standard `pricegenerator` command supports batch jobs with a core-only install. This experiment uses Textual 8.2.8. It adapts the persistent cyan wordmark and scope strip, rules and focus cues, green and violet data, keyboard strip, and responsive help from TKSBrokerAPI 2.3. [Walkthrough and screenshots](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/315#issuecomment-7801759489) · [Portfolio and depth view](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/issues/330#issuecomment-7781057755) · [Layout source #501](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/3922bbe8b0cc097b293f23f643bc0d90d7849388/tksbrokerapi/terminal_layout.py) · [Table source #508](https://github.com/Fuzzy-Technologies/TKSBrokerAPI/blob/7e80bbf41e38c4256c0bc249f12621ab5a22f052/tksbrokerapi/terminal_tables.py)
 
@@ -26,7 +28,7 @@ The parent directory must exist. Output publication creates new names exclusivel
 
 Presets use the existing `GenerationConfig` JSON format. Open one at startup with `python -m pricegenerator.workbench --config preset.json` or generate the same scenario with `pricegenerator generate --config preset.json --output candles.csv`. Try the [minute count scenario](examples/workbench-presets/minute-counts.json) with Python or the [hourly shock scenario](examples/workbench-presets/hourly-shocks.json) with PCG64 and custom price, shock and volume settings.
 
-For an in-terminal PNG preview, run `python -m pip install "./pricegenerator-2.3.0.dev1-py3-none-any.whl[terminal-png]"` and then `python -m pricegenerator.workbench --preview png`. F2 renders the same 48-candle preview with PriceGenerator's existing PNG exporter and keeps the image in memory. The preview uses Sixel, which Windows Terminal added in version 1.22. The workbench falls back to the text chart when Sixel is unavailable, the required dependencies are missing, or `NO_COLOR` is set. This includes Kitty-only terminals because the widget's capability probe cannot reliably verify the graphics response or support for the required image placeholders. F4 still saves the interactive HTML file. [Terminal support matrix](https://pypi.org/project/textual-image/)
+For an in-terminal PNG preview, use `[terminal-png]` in place of `[terminal]` in the install command above, then run `python -m pricegenerator.workbench --preview png`. F2 renders the same 48-candle preview with PriceGenerator's existing PNG exporter and keeps the image in memory. The preview uses Sixel, which Windows Terminal added in version 1.22. The workbench falls back to the text chart when Sixel is unavailable, the required dependencies are missing, or `NO_COLOR` is set. This includes Kitty-only terminals because the widget's capability probe cannot reliably verify the graphics response or support for the required image placeholders. F4 still saves the interactive HTML file. [Terminal support matrix](https://pypi.org/project/textual-image/)
 
 The optional display adapter uses `textual-image` 0.14.4 (LGPL-3.0-or-later). It is installed separately from the core and the text workbench.
 
@@ -36,7 +38,7 @@ The optional display adapter uses `textual-image` 0.14.4 (LGPL-3.0-or-later). It
 
 ## Reproduce the checks
 
-Install the candidate wheel as `candidate.whl[terminal,test]` using its actual filename. Run the tests from outside the checkout so the installed package is used.
+Use `[terminal,test]` in place of `[terminal]` in the install command above. Run the tests from outside the checkout so the installed package is used.
 
 ```bash
 python -m pip check

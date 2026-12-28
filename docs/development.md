@@ -7,6 +7,10 @@ Use an isolated branch from `develop` and a PR back to `develop`; preserve nativ
 GitHub Task links, milestone, priority/effort and review evidence. Publication is
 a separate release operation.
 
+The [branch and build rules](releasing.md#branches-and-build-numbers) use the
+quality run number plus 100. Keep `X.Y.0.dev0` in the checkout. The release
+workflow reuses the exact push version from `develop` or `master`.
+
 ## Locked modern environment
 
 CPython 3.13–3.15 is the supported package window. Create one environment per
