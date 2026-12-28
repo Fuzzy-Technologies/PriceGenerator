@@ -86,13 +86,16 @@ not configure those repository settings.
 
 ## Maintain the published Python API reference
 
-The [2.2.1 Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/)
+The [2.3.308 Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/en/)
 documents both the package-level imports and module-qualified APIs. The versioned URLs identify
 the release. The corresponding `/api/latest/` URLs follow the current edition.
+The [2.2.1 edition](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/en/) remains available for earlier installations.
 
-Edit the English and Russian descriptions in `_data/api_copy/`.
-The catalog and routes are generated from the Python files at Git tag `v2.2.1`.
-Run the following from the repository root with the release tag available:
+Shared English and Russian descriptions live in `_data/api_copy/`. The current
+edition adds its versioned entries from `_data/api_2_3_308_copy.json`.
+The catalog and routes are generated from the Python files at Git tag `v2.3.308`.
+Before tagging, check the candidate with `python tools/api_reference.py --check --package pricegenerator`.
+After tagging, run these checks from the repository root with both release tags available.
 
 ```bash
 python tools/api_reference.py --check

@@ -71,7 +71,7 @@ node --test tests/javascript/test_multiscale_study.cjs
 ## Справочник Python API
 {: #development }
 
-В [справочнике Python API для версии 2.2.1](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/ru/) описаны функции и классы библиотеки. В каждой статье указано, какие данные передать и как прочитать результат. Например, в разделе [RunEnsemble](https://fuzzy-technologies.com/PriceGenerator/api/2.2.1/ru/monte-carlo/#monte_carlo.RunEnsemble) разобрано, как сравнить цены закрытия по нескольким траекториям. [Как перенести скрипт с версии 1.4.93](https://fuzzy-technologies.com/PriceGenerator/ru/migration/).
+В [справочнике Python API для версии 2.3.308](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/ru/) описаны функции и классы библиотеки. В каждой статье указано, какие данные передать и как прочитать результат. Например, в разделе [RunEnsemble](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/ru/monte-carlo/#monte_carlo.RunEnsemble) разобрано, как сравнить цены закрытия по нескольким траекториям. [Как перенести скрипт с версии 1.4.93](https://fuzzy-technologies.com/PriceGenerator/ru/migration/).
 
 ## Как оценить сходство с рынком
 {: #validation }
@@ -81,6 +81,6 @@ node --test tests/javascript/test_multiscale_study.cjs
 ## Установка из готового пакета
 {: #packaging }
 
-[На PyPI](https://pypi.org/project/pricegenerator/2.2.1/) доступны wheel и архив исходников. Обе сборки проверяются установкой в чистое окружение. Команда `python -m pip install pricegenerator==2.2.1` установит версию из примеров. Для прямого экспорта в PNG или JPEG используйте `python -m pip install "pricegenerator[export]==2.2.1"`.
+[На PyPI](https://pypi.org/project/pricegenerator/2.3.308/) доступны wheel и архив исходников. Обе сборки проверяются установкой в чистое окружение. Команда `python -m pip install pricegenerator==2.3.308` установит версию из примеров. Для прямого экспорта в PNG или JPEG используйте `python -m pip install "pricegenerator[export]==2.3.308"`.
 
 [English](../en/reference.md)

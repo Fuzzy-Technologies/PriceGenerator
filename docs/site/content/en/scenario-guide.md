@@ -9,7 +9,7 @@ redirect_from:
 ---
 # Synthetic OHLCV scenarios and their limits
 
-Start with the [2.2.1 quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) to create and open your first chart. [Release notes](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) · [Migration from earlier versions](https://fuzzy-technologies.com/PriceGenerator/en/migration/)
+Start with the [quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) to create and open your first chart. [Release notes](release-2-3.md) · [2.2.1 archive](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) · [Migration from earlier versions](https://fuzzy-technologies.com/PriceGenerator/en/migration/)
 
 ## Choose a first experiment
 

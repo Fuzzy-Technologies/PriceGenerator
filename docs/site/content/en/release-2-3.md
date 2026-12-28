@@ -2,15 +2,13 @@
 layout: default
 lang: en
 route: release-2-3
-title: "PriceGenerator 2.3"
+title: "PriceGenerator 2.3.308"
 description: "Preview candles in the terminal, export a million rows and replay the same market."
 permalink: /en/release-2-3/
 ---
-# PriceGenerator 2.3
+# PriceGenerator 2.3.308
 
 ![PriceGenerator terminal workbench with price and volume charts](../../../assets/FTech-card-PriceGenerator-4.png)
-
-**Development preview**
 
 Start with 48 candles. Change the seed and press **F2** to redraw the price and volume charts. Save the scenario and its manifest so a colleague can replay the same market down to the last candle.
 
@@ -18,14 +16,14 @@ Start with 48 candles. Change the seed and press **F2** to redraw the price and 
 
 ![Terminal tour from engine selection to export and cancellation](../../../assets/preview-2-3/terminal-tour.gif)
 
-[Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start](quick-start.md) · [Windows Terminal](preview-2-3.md#windows-terminal)
+[Demo](https://fuzzy-technologies.com/PriceGenerator/docs/assets/preview-2-3/terminal-tour.mp4) · [Quick start](quick-start.md) · [Windows Terminal](preview-2-3.md#windows-terminal) · [Python API reference](https://fuzzy-technologies.com/PriceGenerator/api/2.3.308/en/)
 
 ## Start in the terminal
 
-Try [2.3.dev302](https://pypi.org/project/pricegenerator/2.3.dev302/) in a fresh virtual environment with CPython 3.13–3.15. For Python 3.10–3.12 keep 2.2.1.
+Install [PriceGenerator 2.3.308](https://pypi.org/project/pricegenerator/2.3.308/) in a fresh virtual environment with CPython 3.13–3.15. On Python 3.10–3.12, use `pricegenerator==2.2.1`.
 
 ```sh
-python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev302"
+python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.308"
 python -m pricegenerator.workbench --preview png
 ```
 
