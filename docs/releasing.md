@@ -10,12 +10,34 @@ guides use 2.2.1. Verify the replacement tag at the final master commit. The rel
 PyPI publication of both GitHub pre-releases.
 
 
-Release code lives in `.github/workflows/release.yml`. It runs **only by manual
-dispatch**. A push, tag or PR never uploads a package. Keep the reviewed
-version in `pricegenerator/_version.py`. Stable releases require a tag at
-`master` HEAD. The separate development path accepts only a numbered
-`.devN` build at the exact `develop` HEAD. Neither path publishes a local
-version or promotes code between branches.
+## Branches and build numbers
+
+The **PR quality gate** (`ci.yml`) sets `N = github.run_number + 100` before
+building the package. All jobs in that run use the same number. Only a
+manual dispatch of `release.yml` can upload to PyPI. A push, PR or tag alone
+never uploads anything.
+
+| Source               | Example quality run | Package version | Required release input              |
+| -------------------- | ------------------- | --------------- | ----------------------------------- |
+| `develop` push       | 198                 | `2.3.dev298`    | `dev/2.3.dev298/<full develop SHA>` |
+| `master` push        | 199                 | `2.3.299`       | `v2.3.299` at master HEAD           |
+| PR or feature branch | 200                 | `2.3.dev300`    | CI artifacts only                   |
+
+Use the actual successful **push** run for the current branch tip. A rerun
+keeps its number. The separate release and chart workflows use their own
+counters, which never enter the package version. The offset keeps new
+numbers above the historical `1.4.dev91` and `1.4.93`. Gaps are expected.
+
+Keep `X.Y.0.dev0` in `pricegenerator/_version.py` for local work. Update
+only the series when starting a new minor version. CI replaces the literal
+in its temporary checkout. The installed package, wheel metadata and sdist
+retain the resulting version even when rebuilt outside Actions. To reproduce
+a numbered checkout locally, run this once in a **disposable clean copy**,
+substituting the original quality run number and branch before building.
+
+```bash
+python tools/release_verify.py --build-number 198 --build-ref refs/heads/develop
+```
 
 ## Configure the existing PyPI project
 
@@ -38,15 +60,16 @@ publisher belongs to PyPI account configuration and cannot be installed by
 committing this repository.
 
 In [GitHub environment settings](https://github.com/Fuzzy-Technologies/PriceGenerator/settings/environments),
-create `pypi`. Add one or more trusted human maintainers under **Required
-reviewers**, save the rule, and disable administrator bypass. If independent
-review is available, enable **Prevent self-review**; otherwise a sole maintainer
-must be able to approve their own dispatch. Restrict deployment branches to the
-selected branch `master`. Read back the saved reviewer and branch restrictions.
-Only a repository administrator can configure this environment. The workflow
-checks that required reviewers exist before a publishing run builds candidates;
-a missing or unreadable rule fails with setup guidance. Verification-only runs
-do not require PyPI configuration or this environment.
+configure `pypi` with the repository owner (`Tim55667757`) as the required
+reviewer and disable administrator bypass. Select exactly the two protected
+branches `develop` and `master`. Keep both rules in place between releases.
+The owner can approve their own dispatch when they are the sole maintainer.
+Read back the reviewer and branch restrictions after each change.
+
+Only the owner's first dispatch attempt on a protected release branch may
+publish. Start a fresh dispatch after investigating a failed attempt.
+Verification-only runs need no deployment permission. Both modes require
+successful quality and Canvas push runs for the exact branch and commit.
 
 Keep old PyPI releases and project history. Disable the old Travis integration
 so its historical configuration cannot run on old release branches. After the
@@ -57,23 +80,20 @@ project or past releases is unnecessary.
 
 ## Verify a development build before promotion
 
-1. Review the version change on a PR into `develop`. Use a fresh positive
-   build number. Reserve `.dev0` for local work. Wait for successful quality
-   and chart workflow runs triggered by the push to `develop`.
-2. Select `develop` in the release workflow. The existing **tag** input also
-   accepts `dev/2.3.0.dev1/<full develop SHA>` for this branch. Substitute the
+1. Merge the reviewed PR into `develop` and wait for both push gates.
+   Read the package version from the quality run and confirm it follows
+   the numbering rule above.
+2. Select `develop` in [the release workflow](https://github.com/Fuzzy-Technologies/PriceGenerator/actions/workflows/release.yml).
+   Enter `dev/2.3.dev298/<full develop SHA>` in **tag**, substituting the
    actual version and all 40 lowercase hex digits. No Git tag is created.
    Leave **publish** off to test the distribution pair without uploading.
-3. Publication requires explicit owner authorization and a protected
-   `pypi` environment that permits this branch. If the owner permits a
-   one-time exception, add only the exact `develop` branch, retain the
-   reviewer and bypass rules, and remove that exception after the attempt
-   even if it fails or is cancelled.
+3. For an authorized PyPI upload, dispatch again on the same commit with
+   the same input. The workflow rejects an already published version.
 4. With **publish** on, review the exact run's checksums and installed tests
    on all supported Python versions before approving the deployment.
    The job rechecks the branch tip and checksum manifest after approval.
 5. Match both published file hashes and install the exact development version
-   with `python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.0.dev1"`
+   with `python -m pip install "pricegenerator[terminal-png,fuzzy]==2.3.dev298"`
    in a fresh environment outside the checkout. Adjust the pin for each build.
    Record independent acceptance before promotion. Keep the stable tag,
    GitHub Release, Pages and stable API aliases unchanged.
@@ -81,20 +101,19 @@ project or past releases is unnecessary.
 ## Review stable candidates before enabling publication
 
 1. Merge the reviewed implementation through `develop` into `master`, including
-   the final reviewed version literal and release notes. Require green Python
+   the reviewed version series and release notes. Require green Python
    quality jobs and the chart runtime gate for that commit.
    For documentation and Pages, run the [documentation checks](development.md#maintain-the-published-python-api-reference)
    from a clean checkout. Verify English as the original and default and Russian
    as its adaptation. Check the guides, examples, language switch and API links
    in both locales. The site build must contain only supported locale routes.
-2. Create a version tag `v<canonical-version>` at **exactly the current master
+2. Create the tag `vX.Y.N` for that master push build at **exactly the current master
    HEAD**, after reviewing the commit. Publication requires the latest quality
    and chart runtime workflow runs for that exact SHA to be completed successfully;
    missing, pending, skipped, failed or wrong-commit evidence blocks publication.
    The workflows run on master pushes, so reuse their recorded green results.
    Tags that point merely to an ancestor of
-   master fail the check. Development tags can verify candidates; development
-   and local versions cannot publish.
+   master fail the check. Only a stable version can pass this branch gate.
 3. Open [the release workflow](https://github.com/Fuzzy-Technologies/PriceGenerator/actions/workflows/release.yml),
    choose **Run workflow**, select `master`, enter the existing exact version
    tag, and leave **publish** unchecked.
@@ -137,7 +156,7 @@ files to make a failed rerun appear successful.
 From a locked development environment, without any PyPI credentials:
 
 ```bash
-python -m pytest -q tests/test_packaging.py tests/test_release_contract.py
+python -m pytest -q tests/test_packaging.py tests/test_release_contract.py tests/test_build_number.py tests/test_development_release.py
 python -m build
 python -m twine check --strict dist/*
 python tools/release_verify.py --artifacts dist

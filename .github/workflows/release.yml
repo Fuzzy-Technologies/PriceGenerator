@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'master: exact vX.Y.Z tag. develop: dev/X.Y.Z.devN/<full develop SHA>'
+        description: 'master: exact vX.Y.N tag. develop: dev/X.Y.devN/<full develop SHA>'
         required: true
         type: string
       publish:
@@ -34,6 +34,8 @@ jobs:
     timeout-minutes: 15
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
+      run_number: ${{ steps.commit.outputs.run_number }}
+      version: ${{ steps.commit.outputs.version }}
       checksums: ${{ steps.distributions.outputs.checksums }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -43,9 +45,20 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
-      - name: Validate the release target and exact branch commit
+      - name: Require an authorized first dispatch on a protected release branch
+        if: inputs.publish
+        env:
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: |
+          test "$GITHUB_REPOSITORY" = Fuzzy-Technologies/PriceGenerator
+          test "$GITHUB_ACTOR_ID" = 7660870
+          test "$REF_PROTECTED" = true
+          test "$GITHUB_RUN_ATTEMPT" = 1
+      - name: Bind the target to the successful quality and Canvas push runs
         id: commit
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag }}
           PUBLISH: ${{ inputs.publish }}
         run: |
@@ -55,18 +68,11 @@ jobs:
             *) exit 1 ;;
           esac
           if [ "$PUBLISH" = true ]; then arguments+=(--publish); fi
-          python tools/release_verify.py "${arguments[@]}"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-      - name: Require green quality and Canvas runs for this exact commit
-        if: inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_SHA: ${{ steps.commit.outputs.commit }}
-        run: |
-          gh api --paginate --slurp "repos/$GH_REPO/actions/runs?head_sha=$RELEASE_SHA&per_page=100" > "$RUNNER_TEMP/release-ci.json"
-          python tools/release_verify.py --ci-runs "$RUNNER_TEMP/release-ci.json" --commit "$RELEASE_SHA" --branch "$GITHUB_REF_NAME"
+          gh api --paginate --slurp "repos/$GH_REPO/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/release-ci.json"
+          python tools/release_verify.py "${arguments[@]}" --ci-runs "$RUNNER_TEMP/release-ci.json" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" > "$RUNNER_TEMP/identity.json"
+          cat "$RUNNER_TEMP/identity.json"
+          jq -r '"commit=\(.commit)\nversion=\(.version)\nrun_number=\(.run_number)"' "$RUNNER_TEMP/identity.json" >> "$GITHUB_OUTPUT"
       - name: Require configured human approval before enabling publication
         if: inputs.publish
         env:
@@ -74,8 +80,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh api "repos/$GH_REPO/environments/pypi" > "$RUNNER_TEMP/pypi-environment.json"
-          jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' "$RUNNER_TEMP/pypi-environment.json" || {
-            echo 'Configure required human reviewers on Settings > Environments > pypi before publication. See docs/releasing.md.' >&2
+          jq -e '.can_admins_bypass == false and
+            ([.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]? |
+              [.type, .reviewer.id]] == [["User", 7660870]])' "$RUNNER_TEMP/pypi-environment.json" || {
+            echo 'Require owner approval and disable administrator bypass in Settings > Environments > pypi.' >&2
             exit 1
           }
       - name: Build reviewed source distribution and wheel once
@@ -87,6 +95,21 @@ jobs:
           python tools/release_verify.py --artifacts dist
           cat dist/SHA256SUMS
           echo "checksums=$(sha256sum dist/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Require an unused version on PyPI
+        if: inputs.publish
+        env:
+          VERSION: ${{ steps.commit.outputs.version }}
+        run: |
+          curl --fail --silent --show-error --retry 2 https://pypi.org/pypi/pricegenerator/json > "$RUNNER_TEMP/project.json"
+          python - "$RUNNER_TEMP/project.json" "$VERSION" <<'PY'
+          import json
+          import sys
+          from packaging.version import Version
+          with open(sys.argv[1], encoding="utf-8") as file:
+              releases = json.load(file)["releases"]
+          if not releases or Version(sys.argv[2]) in map(Version, releases):
+              sys.exit("Cannot confirm a new PriceGenerator version")
+          PY
       - name: Retain immutable release candidates
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -118,7 +141,9 @@ jobs:
       - name: Verify downloaded bytes and isolated installed behavior
         env:
           CHECKSUMS: ${{ needs.build.outputs.checksums }}
+          QUALITY_RUN: ${{ needs.build.outputs.run_number }}
         run: |
+          python tools/release_verify.py --build-number "$QUALITY_RUN" --build-ref "$GITHUB_REF"
           echo "$CHECKSUMS  dist/SHA256SUMS" | sha256sum --check
           (cd dist && sha256sum --check SHA256SUMS)
           python tools/release_verify.py --artifacts dist
@@ -127,7 +152,11 @@ jobs:
         run: python tools/release_install.py dist --workbench
 
   publish:
-    if: inputs.publish && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+    name: Publish ${{ needs.build.outputs.version }} from ${{ github.ref_name }}
+    if: >-
+      inputs.publish && github.run_attempt == '1' && github.ref_protected &&
+      github.repository == 'Fuzzy-Technologies/PriceGenerator' && github.actor_id == '7660870' &&
+      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
     needs: [build, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -145,9 +174,18 @@ jobs:
         env:
           CHECKSUMS: ${{ needs.build.outputs.checksums }}
           APPROVED_SHA: ${{ needs.build.outputs.commit }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           test "$APPROVED_SHA" = "$GITHUB_SHA"
-          test "$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_REF" | cut -f1)" = "$APPROVED_SHA"
+          remote="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          test "$(git ls-remote --exit-code "$remote" "$GITHUB_REF" | cut -f1)" = "$APPROVED_SHA"
+          if [ "$GITHUB_REF" = refs/heads/master ]; then
+            tag="refs/tags/v$VERSION"
+            refs=$(git ls-remote --exit-code "$remote" "$tag" "$tag^{}")
+            tagged=$(awk -v tag="$tag" '$2 == tag {direct=$1} $2 == tag "^{}" {peeled=$1}
+              END {if (direct) print (peeled ? peeled : direct)}' <<< "$refs")
+            test "$tagged" = "$APPROVED_SHA"
+          fi
           echo "$CHECKSUMS  dist/SHA256SUMS" | sha256sum --check
           test "$(find dist -mindepth 1 | wc -l)" -eq 3
           (cd dist && sha256sum --check SHA256SUMS)
