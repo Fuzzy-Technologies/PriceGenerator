@@ -136,6 +136,7 @@ def _Parser() -> argparse.ArgumentParser:
     view.add_argument("--no-view", dest="view", action="store_false")
     chart.set_defaults(view=None)
     chart.add_argument("--analysis", action="store_true", help="Attach statistics and financial indicator overlays.")
+    chart.add_argument("--multiscale", action="store_true", help="Opt into bounded offline HTML viewport rendering.")
     chart.add_argument("--title", default="PriceGenerator")
     chart.add_argument("--theme", choices=("dark", "light"), default="dark")
     chart.add_argument("--width", type=int, default=1280)
@@ -265,7 +266,7 @@ def _Execute(arguments: argparse.Namespace) -> None:
         _DistinctPaths([arguments.input, arguments.markers, *arguments.line], [arguments.output, arguments.report])
         options: dict[str, Any] = {
             "title": arguments.title, "theme": arguments.theme, "width": arguments.width, "height": arguments.height,
-            "analysis": arguments.analysis,
+            "analysis": arguments.analysis, "multiscale": arguments.multiscale,
         }
 
         if arguments.line:

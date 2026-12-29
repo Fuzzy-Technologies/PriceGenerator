@@ -132,6 +132,18 @@ def test_ReportCannotOverwriteChart(tmp_path) -> None:
     assert not path.exists()
 
 
+def test_MultiscaleIsAnExplicitHTMLMode(tmp_path) -> None:
+    """Use packed histories through the normal Chart entry point only on request."""
+
+    ordinary = Chart(Spec(), tmp_path / "ordinary.html", view=False)
+    bounded = Chart(Spec(), tmp_path / "bounded.html", view=False, multiscale=True)
+    assert 'id="chart-source"' not in ordinary.read_text(encoding="utf-8")
+    assert 'id="chart-source"' in bounded.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="requires the HTML chart format"):
+        Chart(Spec(), tmp_path / "bounded.svg", view=False, multiscale=True)
+
+
 def test_NotebookDefaultsToHTMLWithoutBrowser(monkeypatch) -> None:
     """The notebook wrapper delegates a validated spec to the isolated HTML path."""
 

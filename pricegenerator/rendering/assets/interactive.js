@@ -45,6 +45,14 @@
         return volume ? VolumeText(product) : NumberText(product, precision);
     }
 
+    function ViewportAxisText(number, scale, precision, viewport, volume = false) {
+        const original = number * scale;
+        if (viewport && Number.isFinite(original) && Math.abs(original) >= 1e7) {
+            return original.toExponential(Math.min(precision, 3));
+        }
+        return ScaledText(number, scale, precision, volume);
+    }
+
     function Layout(width, height, stress) {
         const left = width < 640 ? (stress ? 72 : 62) : 82;
         const right = 28;
@@ -63,6 +71,11 @@
             volumeHeight: Math.max(25, usable - priceHeight - 25), width};
     }
 
+    function ViewportBudget(layout, reduced = false) {
+        // A group needs room for both the body and its separation from a neighbor.
+        return Math.max(1, Math.min(reduced ? 128 : 512, Math.floor((layout.width - layout.left - layout.right) / 2)));
+    }
+
     function BrandingGraphics(branding, layout) {
         const graphics = [{id: "brand-emblem", type: "image", silent: true, z: 6,
             clipPath: {type: "circle", shape: {cx: 43, cy: 38, r: 23}},
@@ -76,6 +89,22 @@
         return graphics;
     }
 
+    function ViewportGraphics(spec, theme, layout, height) {
+        if (!spec.viewport) return [];
+        const {overview, startValue, endValue, label} = spec.viewport;
+        const available = layout.width - layout.left - layout.right;
+        const closes = overview.map(([, close]) => close);
+        const units = Math.max(...closes.map(Math.abs)) || 1;
+        const low = Math.min(...closes) / units;
+        const high = Math.max(...closes) / units;
+        const points = overview.map(([time, close]) => [layout.left + (time - startValue) / (endValue - startValue) * available,
+            height - 31 - (close / units - low) / (high - low || 1) * 13]);
+        return [{id: "viewport-resolution", type: "text", silent: true, z: 6,
+            style: {x: layout.left + 4, y: layout.top - 17, text: label, font: "12px system-ui, sans-serif", fill: theme.text}},
+        {id: "viewport-overview", type: "polyline", silent: true, z: 6,
+            shape: {points}, style: {stroke: theme.accent, opacity: 0.8, lineWidth: 1.2}}];
+    }
+
     function ResponsiveOptions(spec, theme, branding, width, height) {
         const layout = Layout(width, height, spec.stress);
         const grid = (top, height) => ({left: layout.left, right: layout.right, top, height,
@@ -87,9 +116,9 @@
                 textStyle: {fontSize: 19, fontWeight: 600, color: theme.text,
                     width: Math.max(120, width - 110), overflow: "truncate"}},
             grid: grids,
-            graphic: BrandingGraphics(branding, layout),
+            graphic: [...BrandingGraphics(branding, layout), ...ViewportGraphics(spec, theme, layout, height)],
             dataZoom: [{id: "time-slider", left: layout.left, right: layout.right}],
-            series: spec.markers.length ? [{id: MARKERS, labelLayout: MarkerLayout(layout)}] : [],
+            series: (spec.markers.length || spec.viewport?.markers) ? [{id: MARKERS, labelLayout: MarkerLayout(layout)}] : [],
             ...(spec.pressure ? {legend: [{id: FUZZY_LEGEND, top: layout.stressTop - 22, right: layout.right}]} : {}),
         };
     }
@@ -118,9 +147,15 @@
             if (index === undefined) return "";
             const candle = spec.candles[index];
             const format = (number) => NumberText(Number(number), spec.price_precision);
+            const price = spec.viewport ? String : format;
             const timestamp = candle.datetime.replace("T", " ").replace(/(?:\.000)?Z$/, " UTC");
-            const lines = [timestamp, "O " + format(candle.open) + "    H " + format(candle.high),
-                "L " + format(candle.low) + "    C " + format(candle.close), "Volume " + VolumeText(candle.volume)];
+            const bucket = candle.bucket;
+            const volume = bucket?.volumeExact ?? (spec.viewport && !Number.isSafeInteger(candle.volume) ?
+                String(candle.volume) : VolumeText(candle.volume));
+            const lines = [bucket ? "To " + timestamp : timestamp, "O " + price(candle.open) + "    H " + price(candle.high),
+                "L " + price(candle.low) + "    C " + price(candle.close), "Volume " + volume];
+            if (bucket) lines.unshift(`${bucket.barCount} source candles · group`, "From " + bucket.firstTime.replace("T", " ").replace(/(?:\.000)?Z$/, " UTC"));
+            else if (spec.viewport) lines.unshift("Original candle");
             const visible = new Set(entries.map((entry) => entry.seriesName));
             spec.series.forEach((series) => {
                 if (series.group !== "Close limits and trends" && visible.has(SeriesName(series)) && series.values[index] !== null) {
@@ -193,6 +228,7 @@
                 if (value !== 0) minimumMagnitude = Math.min(minimumMagnitude, Math.abs(value));
             }
         }));
+        if (spec.viewport) interval = spec.viewport.interval;
         if (!Number.isFinite(interval)) interval = 3600000;
         // Extreme finite domains need normalization before ECharts computes differences/ticks.
         const priceScale = magnitude > 1e100 || (magnitude > 0 && magnitude < 1e-100) ? magnitude : 1;
@@ -200,9 +236,11 @@
             throw new RangeError("Interactive charts cannot preserve this mixed numeric range; rescale prices/overlays or remove extreme outlier series");
         }
         const volumeScale = volumeMagnitude > 1e100 || (volumeMagnitude > 0 && volumeMagnitude < 1e-100) ? volumeMagnitude : 1;
+        const priceText = (value) => ViewportAxisText(value, priceScale, spec.price_precision, spec.viewport);
+        const volumeText = (value) => ViewportAxisText(value, volumeScale, 2, spec.viewport, true);
         const firstVisible = spec.candles.length > 5000 ? spec.candles.length - 1000 : 0;
-        const initialWindow = {startValue: timestamps[firstVisible] - interval / 2,
-            endValue: timestamps[timestamps.length - 1] + interval / 2};
+        const initialWindow = {startValue: spec.viewport?.startValue ?? timestamps[firstVisible] - interval / 2,
+            endValue: spec.viewport?.endValue ?? timestamps[timestamps.length - 1] + interval / 2};
         const selected = {};
         selected[PRICE] = true;
         selected[VOLUME] = true;
@@ -232,7 +270,7 @@
                 lineStyle: {color, width: overlay.width, type: overlay.dashed ? "dashed" : "solid"},
                 itemStyle: {color}, emphasis: {disabled: true}, z: midpoint ? 5 : 4});
         });
-        if (spec.markers.length) {
+        if (spec.markers.length || spec.viewport?.markers) {
             selected[MARKERS] = true;
             series.push({id: MARKERS, name: MARKERS, type: "scatter", xAxisIndex: 0, yAxisIndex: 0, progressive: 0,
                 symbolSize: 5, z: 6, itemStyle: {color: theme.warning}, labelLayout: MarkerLayout(layout),
@@ -250,8 +288,9 @@
         if (spec.stress) series.push(FuzzySeries(spec, timestamps, mode, theme));
         // The half-bar margins already cover edge candles. ECharts adds extra
         // shape padding for bars at full-range ends but leaves line axes alone.
-        const axis = (gridIndex) => ({type: "time", gridIndex, containShape: !spec.stress,
-            min: timestamps[0] - interval / 2, max: timestamps[timestamps.length - 1] + interval / 2,
+        const axis = (gridIndex) => ({type: "time", gridIndex, containShape: !spec.stress && !spec.viewport,
+            min: spec.viewport?.startValue ?? timestamps[0] - interval / 2,
+            max: spec.viewport?.endValue ?? timestamps[timestamps.length - 1] + interval / 2,
             axisLine: {lineStyle: {color: theme.grid}}, axisTick: {show: false},
             axisLabel: {show: gridIndex === 1, hideOverlap: true, color: theme.muted, lineHeight: 15, fontSize: 10,
                 alignMinLabel: "left", alignMaxLabel: "right",
@@ -277,12 +316,12 @@
             grid: responsive.grid,
             xAxis: timeAxes.map(axis),
             yAxis: [{type: "value", gridIndex: 0, scale: true,
-                axisLabel: {color: theme.muted, formatter: (value) => ScaledText(value, priceScale, spec.price_precision)},
+                axisLabel: {color: theme.muted, formatter: priceText},
                 splitLine: {lineStyle: {color: theme.grid}}, axisPointer: {label: {
-                    formatter: (parameters) => ScaledText(parameters.value, priceScale, spec.price_precision)}}},
+                    formatter: (parameters) => priceText(parameters.value)}}},
             {type: "value", gridIndex: 1, min: 0, minInterval: wholeVolumes ? 1 : 0, splitNumber: 2,
-                axisLabel: {color: theme.muted, formatter: (value) => ScaledText(value, volumeScale, 2, true)}, splitLine: {lineStyle: {color: theme.grid}},
-                axisPointer: {label: {formatter: (parameters) => ScaledText(parameters.value, volumeScale, 2, true)}},
+                axisLabel: {color: theme.muted, formatter: volumeText}, splitLine: {lineStyle: {color: theme.grid}},
+                axisPointer: {label: {formatter: (parameters) => volumeText(parameters.value)}},
                 name: "Volume", nameLocation: "middle", nameGap: 48,
                 nameTextStyle: {color: theme.muted}}, ...fuzzyAxis],
             axisPointer: {link: [{xAxisIndex: timeAxes}], lineStyle: {color: theme.accent, type: "dashed"}},
@@ -293,24 +332,25 @@
             dataZoom: [{id: "time-inside", type: "inside", xAxisIndex: timeAxes, filterMode: "filter",
                 ...initialWindow,
                 zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false,
-                minValueSpan: spec.candles.length > 1 ? interval : 0},
+                minValueSpan: (spec.viewport || spec.candles.length > 1) ? interval : 0},
             {id: "time-slider", type: "slider", xAxisIndex: timeAxes, filterMode: "filter",
                 ...initialWindow,
                 show: spec.show_controls, bottom: 7, height: 21, left: layout.left, right: layout.right,
                 borderColor: theme.grid, backgroundColor: theme.panel, fillerColor: theme.accent + "25",
-                handleStyle: {color: theme.accent}, showDetail: false, textStyle: {color: theme.muted}}],
+                handleStyle: {color: theme.accent}, ...(spec.viewport ? {showDataShadow: false} : {}),
+                showDetail: false, textStyle: {color: theme.muted}}],
             graphic: responsive.graphic, series,
         };
     }
 
-    function CreateController(chart, spec, theme, branding, container, environment) {
+    function CreateController(chart, spec, theme, branding, container, environment, viewport, status) {
         let disposed = false;
         let boxZoom = false;
         let observer = null;
         const listeners = [];
         const groups = new Map();
         const seriesLabels = new Map([[PRICE, "Candles"], [VOLUME, "Volume"]]);
-        if (spec.markers.length) seriesLabels.set(MARKERS, "Markers");
+        if (spec.markers.length || spec.viewport?.markers) seriesLabels.set(MARKERS, "Markers");
         spec.series.forEach((series) => {
             seriesLabels.set(SeriesName(series), series.label);
             if (series.group !== null) {
@@ -323,10 +363,10 @@
         }
         const zoomHistory = [];
         let fuzzyMode = "stress";
-        let inspectedIndex;
-        const timestamps = spec.pressure ? spec.candles.map((candle) => Date.parse(candle.datetime)) : [];
+        let inspectedTime;
+        let timestamps = spec.pressure ? spec.candles.map((candle) => Date.parse(candle.datetime)) : [];
         if (spec.pressure) chart.on("updateaxispointer", ({dataIndex}) => {
-            if (Number.isInteger(dataIndex)) inspectedIndex = dataIndex;
+            if (Number.isInteger(dataIndex)) inspectedTime = timestamps[dataIndex];
         });
         function ZoomRange() {
             // Reading the live range avoids cloning all candle and overlay data on a drag.
@@ -334,18 +374,63 @@
             return {startValue, endValue};
         }
         let zoom = ZoomRange();
+        let viewRequest = null;
+        let reduced = false;
+        function ViewSignature(pixels) {
+            return `${zoom.startValue}:${zoom.endValue}:${pixels}:${reduced}`;
+        }
+        let displayed = viewport ? ViewSignature(ViewportBudget(Layout(chart.getWidth(), chart.getHeight(), spec.stress))) : null;
+        function UpdateViewLabel() {
+            if (!spec.viewport) return;
+            const fuzzy = spec.stress ? ", " + FUZZY_LABELS[fuzzyMode] : "";
+            container.setAttribute("aria-label", "Candlestick price" + fuzzy + " and volume chart. " + spec.viewport.label);
+        }
+        UpdateViewLabel();
+        function SyncView() {
+            if (!viewport || disposed) return;
+            if (viewRequest !== null) environment.cancelAnimationFrame(viewRequest);
+            viewRequest = null;
+            const width = chart.getWidth();
+            const height = chart.getHeight();
+            const layout = Layout(width, height, spec.stress);
+            const pixels = ViewportBudget(layout, reduced);
+            const signature = ViewSignature(pixels);
+            if (displayed === signature) return;
+            const snapshot = viewport.Project(zoom, pixels);
+            const next = reduced ? {...snapshot, viewport: {...snapshot.viewport, label: "Reduced view · " + snapshot.viewport.label}} : snapshot;
+            const options = BuildOptions(next, theme, branding, width, height, fuzzyMode);
+            chart.setOption({yAxis: options.yAxis, tooltip: {formatter: options.tooltip.formatter},
+                graphic: [options.graphic.find(({id}) => id === "viewport-resolution")],
+                series: options.series.map(({id, data}) => ({id, data}))});
+            spec = next;
+            if (spec.pressure) timestamps = spec.candles.map((candle) => Date.parse(candle.datetime));
+            displayed = signature;
+            UpdateViewLabel();
+        }
+        function ScheduleView() {
+            if (!viewport || viewRequest !== null) return;
+            viewRequest = environment.requestAnimationFrame(() => {
+                try {
+                    SyncView();
+                } catch (error) {
+                    status.textContent = "Chart action failed: " + error.message;
+                }
+            });
+        }
         chart.on("datazoom", () => {
             const next = ZoomRange();
             if (next.startValue === zoom.startValue && next.endValue === zoom.endValue) return;
             if (zoomHistory.length === 32) zoomHistory.shift();
             zoomHistory.push(zoom);
             zoom = next;
+            ScheduleView();
         });
         function PreviousZoom() {
             const previous = zoomHistory.pop();
             if (!previous) return false;
             chart.dispatchAction({type: "dataZoom", ...previous}, {silent: true});
             zoom = ZoomRange();
+            ScheduleView();
             return true;
         }
         function Reset() {
@@ -353,9 +438,11 @@
             chart.dispatchAction({type: "restore"});
             zoom = ZoomRange();
             zoomHistory.length = 0;
-            inspectedIndex = undefined;
+            inspectedTime = undefined;
             boxZoom = false;
             chart.dispatchAction({type: "takeGlobalCursor", key: "dataZoomSelect", dataZoomSelectActive: false});
+            displayed = null;
+            ScheduleView();
         }
         function SetBoxZoom(active) {
             boxZoom = Boolean(active);
@@ -363,6 +450,11 @@
         }
         function FullRange() {
             chart.dispatchAction({type: "dataZoom", start: 0, end: 100});
+        }
+        function ToggleReduced() {
+            reduced = !reduced;
+            SyncView();
+            return reduced;
         }
         function ToggleGroup(group) {
             const members = groups.get(group);
@@ -381,9 +473,10 @@
                 tooltip: {formatter: TooltipFormatter(spec, mode)},
                 legend: [{data: [...seriesLabels.keys(), label]}, {id: FUZZY_LEGEND, data: [label]}],
             });
-            container.setAttribute?.("aria-label", "Candlestick price, " + label + " and volume chart");
+            if (viewport) UpdateViewLabel();
+            else container.setAttribute?.("aria-label", "Candlestick price, " + label + " and volume chart");
             const {startValue, endValue} = ZoomRange();
-            const time = timestamps[inspectedIndex];
+            const time = inspectedTime;
             if (time >= startValue && time <= endValue) {
                 const x = chart.convertToPixel({xAxisIndex: 0}, time);
                 const priceGrid = chart.getModel().getComponent("grid", 0).coordinateSystem.getRect();
@@ -406,6 +499,7 @@
             });
         }
         function ExportPNG() {
+            SyncView();
             return chart.getDataURL({type: "png", pixelRatio: 2, backgroundColor: theme.background,
                 excludeComponents: ["toolbox", "dataZoom", "legend", "tooltip", "axisPointer"]});
         }
@@ -416,6 +510,7 @@
             const height = chart.getHeight();
             // Preserve zoom and selected legends while replacing only layout-dependent components.
             chart.setOption(ResponsiveOptions(spec, theme, branding, width, height), {replaceMerge: ["graphic"]});
+            ScheduleView();
         }
         function Listen(element, type, handler) {
             element.addEventListener(type, handler);
@@ -424,6 +519,7 @@
         function Dispose() {
             if (disposed) return;
             disposed = true;
+            if (viewRequest !== null) environment.cancelAnimationFrame(viewRequest);
             if (observer) observer.disconnect();
             listeners.forEach((remove) => remove());
             chart.dispose();
@@ -438,7 +534,24 @@
             Listen(environment, "resize", Resize);
         }
         Listen(environment, "pagehide", Dispose);
-        return {Reset, SetBoxZoom, FullRange, PreviousZoom, ToggleGroup, SetFuzzyMode, SetTheme, ExportPNG, Resize,
+        if (viewport) Listen(container, "keydown", (event) => {
+            const key = event.key;
+            if (!["ArrowLeft", "ArrowRight", "+", "=", "-", "Home"].includes(key)) return;
+            event.preventDefault();
+            if (key === "Home") {
+                FullRange();
+                return;
+            }
+            const {startValue: floor, endValue: ceiling, interval} = viewport.bounds;
+            const span = zoom.endValue - zoom.startValue;
+            const center = zoom.startValue + span / 2;
+            const shift = key === "ArrowLeft" ? -span / 4 : key === "ArrowRight" ? span / 4 : 0;
+            const factor = key === "-" ? 2 : key === "+" || key === "=" ? 0.5 : 1;
+            const target = Math.min(ceiling - floor, Math.max(interval, span * factor));
+            const startValue = Math.min(ceiling - target, Math.max(floor, center + shift - target / 2));
+            chart.dispatchAction({type: "dataZoom", startValue, endValue: startValue + target});
+        });
+        return {Reset, SetBoxZoom, FullRange, PreviousZoom, ToggleGroup, ToggleReduced, SetFuzzyMode, SetTheme, ExportPNG, Resize,
             Dispose, Listen, groups, seriesLabels, Selected, chart, get fuzzyMode() {return fuzzyMode;}, get boxZoom() {return boxZoom;}};
     }
 
@@ -474,6 +587,11 @@
             previous: () => controller.PreviousZoom() ? "Previous zoom restored." : "No previous zoom yet.",
             reset: () => controller.Reset(),
             full: () => controller.FullRange(),
+            reduce: (button) => {
+                const reduced = controller.ToggleReduced();
+                button.setAttribute("aria-pressed", String(reduced));
+                return reduced ? "Reduced view active. Up to 128 groups." : "Standard multiscale view active.";
+            },
             stress: () => {controller.SetFuzzyMode("stress"); return "Market Stress shown.";},
             pressure: () => {controller.SetFuzzyMode("pressure"); return "Bulls/Bears shown.";},
             theme: (button) => {
@@ -546,14 +664,19 @@
         UpdateButtons();
     }
 
-    async function Mount(container, spec, theme, branding, controls, status, runtime, environment, themes) {
+    async function Mount(container, spec, theme, branding, controls, status, runtime, environment, themes, viewport) {
         const images = await LoadBranding(branding, environment);
         images.watermark = TintWatermark(images.wordmark, theme, environment);
         const chart = runtime.init(container, null, {renderer: "canvas"});
         let controller;
         try {
+            if (viewport) {
+                const width = chart.getWidth();
+                const layout = Layout(width, chart.getHeight(), spec.fuzzy);
+                spec = viewport.Project(viewport.bounds, ViewportBudget(layout));
+            }
             chart.setOption(BuildOptions(spec, theme, images, chart.getWidth(), chart.getHeight()));
-            controller = CreateController(chart, spec, theme, images, container, environment);
+            controller = CreateController(chart, spec, theme, images, container, environment, viewport, status);
             if (spec.show_controls) AttachControls(controller, controls, status, environment, themes, spec.theme);
             status.textContent = "Ready. Drag to pan; use the wheel to zoom. All timestamps are UTC.";
             return controller;

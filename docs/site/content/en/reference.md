@@ -38,6 +38,10 @@ Use the wheel or box zoom to inspect an interval. **Export PNG** saves the visib
 
 ### One million candles at two scales
 
+The experimental offline HTML view opens with `chart candles.csv --multiscale` or `Chart(prices, multiscale=True)`. It shows up to 512 groups in the current window and restores the original candles when they fit. With the chart focused, Left and Right pan, `+` and `−` zoom, and Home restores the full range. The packed source supports up to one million candles and 64 MiB. A larger source opens an explicitly labeled tail of up to 1,000 original candles. Fuzzy panes are available on histories of up to 25,000 candles with the optional fuzzy extra.
+
+**Reduce groups** lowers the live view to 128 groups and keeps the selected time window.
+
 An offline study uses up to 1,000 buckets per view. Each bucket preserves the first open, highest high, lowest low, final close and sum of whole activity counts. Its SMA 20 is the last source reading, including warmup gaps. Zooming to 250 candles restores the original samples.
 
 On Linux with AMD EPYC 9V74, a 1,280 × 720 ECharts Canvas redraw took a median 80.32 ms for the overview and 32.41 ms for the zoom across five measured passes after warmup. These times include aggregation, option replacement and raster flush in Node. Browser loading and gestures are outside the measurement. The packed source took 56 MB and Node peak RSS reached 374 MB. The terminal HTML limit stays at 25,000 candles.
