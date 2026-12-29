@@ -1,16 +1,22 @@
-"""Implement the fixed random-consumption contract of the regime models."""
+"""Implement the fixed random-consumption contracts of the stochastic models."""
 
 from itertools import islice
 import math
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 
 import numpy as np
 
 from pricegenerator.config import COUNT_MODEL_ID, GenerationConfig
-from pricegenerator.rng import CandleRNG, GetRNGEngine, _PCG64
+from pricegenerator.rng import CandleRNG, GetRNGEngine, WavesRNG, _PCG64
+
+
+if TYPE_CHECKING:
+    from pricegenerator.scenarios.plan import ScenarioPlan
+    from pricegenerator.scenarios.spec import EventSpec
 
 
 DEFAULT_BATCH_SIZE = 65_536
+_WAVE_EVENT_DEFAULTS = {"opening_gap": 0.0, "volatility_multiplier": 1.0, "volume_multiplier": 1.0}
 
 
 def _Reflect(value: float, lower: float, upper: float) -> float:
@@ -174,3 +180,103 @@ def GenerateBatches(config: GenerationConfig, *, batch_size: int = DEFAULT_BATCH
 
         while batch := list(islice(rows, size)):
             yield batch
+
+
+def _WaveValue(log_value: float, bar: int, name: str) -> float:
+    """Return a positive finite price or volume and fail on unrepresentable values."""
+
+    try:
+        result = math.exp(log_value)
+
+    except OverflowError as error:
+        raise ValueError(f"waves_v1 {name} is outside the positive finite range at bar {bar}") from error
+
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError(f"waves_v1 {name} is outside the positive finite range at bar {bar}")
+
+    return result
+
+
+def _WaveEventValue(events: dict[str, "EventSpec"], kind: str, bar: int) -> float:
+    """Read an event only within its half-open bar interval."""
+
+    event = events.get(kind)
+
+    if event is not None and bar < event.EndBar():
+        return event.value
+
+    return _WAVE_EVENT_DEFAULTS[kind]
+
+
+def GenerateWavesBatches(plan: "ScenarioPlan", *, batch_size: int = DEFAULT_BATCH_SIZE) -> Iterator[list[tuple[float, float, float, float, float]]]:
+    """Yield timestamp-free waves_v1 OHLCV rows with continuous serial state.
+
+    Apply an opening gap to the previous close, then draw the candle body,
+    wicks and positive continuous volume. Volatility multipliers affect body
+    volatility, and volume multipliers affect emitted volume only. Keep the
+    latent log activity, previous close and innovation ordinals across phases.
+    """
+
+    from pricegenerator.scenarios.plan import ScenarioPlan
+
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
+
+    if type(plan) is not ScenarioPlan or plan.model != "waves_v1":
+        raise ValueError("GenerateWavesBatches requires a waves_v1 scenario plan")
+
+    if any(event.kind not in _WAVE_EVENT_DEFAULTS for event in plan.events):
+        raise ValueError("waves_v1 plan contains an unsupported event kind")
+
+    rng = WavesRNG(plan.seed, plan.instrument_id)
+    close = plan.initial_price
+    log_close = math.log(close)
+    log_activity = 0.0
+    phases = iter(plan.phases)
+    phase = next(phases)
+    parameters = phase.waves
+    volume_noise_scale = parameters.volume_log_sigma * math.sqrt(1.0 - parameters.volume_persistence ** 2)
+    log_volume_base = math.log(parameters.volume_base)
+    scheduled_events = iter(plan.events)
+    pending_event = next(scheduled_events, None)
+    active_events = {}
+
+    for offset in range(0, plan.horizon, batch_size):
+        draws = rng.DrawBatch(min(batch_size, plan.horizon - offset))
+        rows = []
+
+        for bar, (gap_uniform, gap_normal, body_normal, upper_uniform, upper_normal,
+                  lower_uniform, lower_normal, volume_normal) in enumerate(draws.tolist(), start=offset):
+            if bar == phase.end_bar:
+                phase = next(phases)
+                parameters = phase.waves
+                volume_noise_scale = parameters.volume_log_sigma * math.sqrt(1.0 - parameters.volume_persistence ** 2)
+                log_volume_base = math.log(parameters.volume_base)
+
+            while pending_event is not None and pending_event.start_bar == bar:
+                active_events[pending_event.kind] = pending_event
+                pending_event = next(scheduled_events, None)
+
+            log_gap = parameters.gap_log_return_std * gap_normal if gap_uniform < parameters.gap_probability else 0.0
+            log_gap += math.log1p(_WaveEventValue(active_events, "opening_gap", bar))
+            log_open = log_close + log_gap
+            opening = close if log_open == log_close else _WaveValue(log_open, bar, "open")
+            sigma = parameters.volatility_log_return_per_bar * _WaveEventValue(active_events, "volatility_multiplier", bar)
+            log_close = log_open + (phase.drift_log_return_per_bar + sigma * body_normal)
+            close = opening if log_close == log_open else _WaveValue(log_close, bar, "close")
+            high, low = max(opening, close), min(opening, close)
+
+            if upper_uniform < parameters.wick_probability and (upper_wick := parameters.wick_log_return_scale * abs(upper_normal)):
+                high = max(high, _WaveValue(max(log_open, log_close) + upper_wick, bar, "high"))
+
+            if lower_uniform < parameters.wick_probability and (lower_wick := parameters.wick_log_return_scale * abs(lower_normal)):
+                low = min(low, _WaveValue(min(log_open, log_close) - lower_wick, bar, "low"))
+
+            log_activity = parameters.volume_persistence * log_activity + volume_noise_scale * volume_normal
+            body_activity = min(abs(log_close - log_open) / sigma, 10.0) if sigma else 0.0
+            log_volume = log_volume_base + log_activity + parameters.volume_return_coupling * body_activity
+            log_volume += math.log(_WaveEventValue(active_events, "volume_multiplier", bar))
+            volume = _WaveValue(log_volume, bar, "volume")
+            rows.append((opening, high, low, close, volume))
+
+        yield rows

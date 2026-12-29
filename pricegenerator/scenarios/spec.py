@@ -1,7 +1,7 @@
 """Describe and validate versioned scenario inputs without generating bars."""
 
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta, timezone
 from itertools import accumulate, pairwise
 import math
@@ -216,6 +216,56 @@ def _ClockFromDict(value: object) -> RegularClockSpec | SessionClockSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class WaveParameters:
+    """Set body, gap, wick and volume controls for a stochastic phase.
+
+    Volatility is the per-bar body log-return standard deviation. Gaps are
+    centered normal log returns conditional on a gap event. Upper and lower
+    wicks have independent events with half-normal log lengths. Volume is
+    positive and continuous. Its log activity follows an AR(1) process with
+    the given stationary sigma and persistence. Return coupling multiplies
+    the absolute body log return in units of body volatility, capped at ten.
+    """
+
+    volatility_log_return_per_bar: float = 0.01
+    gap_probability: float = 0.0
+    gap_log_return_std: float = 0.01
+    wick_probability: float = 1.0
+    wick_log_return_scale: float = 0.005
+    volume_base: float = 1000.0
+    volume_log_sigma: float = 0.25
+    volume_persistence: float = 0.5
+    volume_return_coupling: float = 1.0
+
+    def __post_init__(self) -> None:
+        """Require finite parameters with meaningful probability and scale domains."""
+
+        bounds = {
+            "volatility_log_return_per_bar": 2.0, "gap_probability": 1.0, "gap_log_return_std": 2.0,
+            "wick_probability": 1.0, "wick_log_return_scale": 2.0, "volume_log_sigma": 2.0,
+            "volume_persistence": 1.0, "volume_return_coupling": 10.0,
+        }
+
+        for name, upper in bounds.items():
+            value = _Finite(getattr(self, name), name)
+
+            if not 0 <= value <= upper:
+                raise ValueError(f"{name} must be between zero and {upper}")
+
+            object.__setattr__(self, name, value)
+
+        volume_base = _Finite(self.volume_base, "volume_base")
+
+        if volume_base <= 0:
+            raise ValueError("volume_base must be positive")
+
+        object.__setattr__(self, "volume_base", volume_base)
+
+
+DEFAULT_WAVE_PARAMETERS = WaveParameters()
+
+
+@dataclass(frozen=True, slots=True)
 class PhaseSpec:
     """Assign a fractional total target or a log-return drift to consecutive bars.
 
@@ -226,6 +276,7 @@ class PhaseSpec:
     bars: int
     target_fraction: float | None = field(default=None, kw_only=True)
     drift_log_return_per_bar: float | None = field(default=None, kw_only=True)
+    waves: WaveParameters | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         """Require a positive length and exactly one kind of return."""
@@ -241,11 +292,20 @@ class PhaseSpec:
             if target <= -1:
                 raise ValueError("target_fraction must be greater than -1")
 
+            if self.waves is not None:
+                raise ValueError("wave parameters require a drift phase")
+
             object.__setattr__(self, "target_fraction", target)
 
         else:
             drift = _Finite(self.drift_log_return_per_bar, "drift_log_return_per_bar")
+            parameters = DEFAULT_WAVE_PARAMETERS if self.waves is None else self.waves
+
+            if type(parameters) is not WaveParameters:
+                raise ValueError("waves must be a WaveParameters instance")
+
             object.__setattr__(self, "drift_log_return_per_bar", drift)
+            object.__setattr__(self, "waves", parameters)
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,6 +368,7 @@ class ScenarioSpec:
     events: tuple[EventSpec, ...] = field(default=(), kw_only=True)
     kind: Literal["scenario"] = field(default="scenario", kw_only=True)
     version: Literal[1] = field(default=1, kw_only=True)
+    instrument_id: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         """Validate complete inputs before they can reach the compiler."""
@@ -327,6 +388,16 @@ class ScenarioSpec:
 
         if any((phase.target_fraction is not None) != mode_is_target for phase in self.phases):
             raise ValueError("scenario cannot mix target and drift phases")
+
+        if mode_is_target:
+            if self.instrument_id is not None:
+                raise ValueError("instrument_id requires drift phases")
+
+        elif self.instrument_id is None:
+            object.__setattr__(self, "instrument_id", "default")
+
+        elif not isinstance(self.instrument_id, str) or not self.instrument_id.strip():
+            raise ValueError("instrument_id must be a nonempty string")
 
         horizon = sum(phase.bars for phase in self.phases)
         _Integer(horizon, "phase horizon", 1)
@@ -373,6 +444,12 @@ class ScenarioSpec:
         values["events"] = list(values["events"])
         clock = values["clock"]
 
+        if self.instrument_id is None:
+            values.pop("instrument_id")
+
+            for phase in values["phases"]:
+                phase.pop("waves")
+
         if isinstance(self.clock, RegularClockSpec):
             clock["start"] = self.clock.start.isoformat()
 
@@ -387,17 +464,25 @@ class ScenarioSpec:
         """Read a tagged scenario configuration and validate its explicit inputs."""
 
         values = _ConfigFields(configuration, "scenario", required={"kind", "version", "phases"},
-                               optional={"clock", "seed", "initial_price", "horizon", "events"})
+                               optional={"clock", "seed", "initial_price", "horizon", "events", "instrument_id"})
 
         if values["kind"] != "scenario" or type(values["version"]) is not int or values["version"] != 1:
             raise ValueError("unsupported scenario kind or version")
 
-        phases = _ConfigSequence(values["phases"], "phases")
-        values["phases"] = tuple(
-            PhaseSpec(**_ConfigFields(phase, f"phase {number}", required={"bars"},
-                                      optional={"target_fraction", "drift_log_return_per_bar"}))
-            for number, phase in enumerate(phases, start=1)
-        )
+        phases = []
+
+        for number, phase in enumerate(_ConfigSequence(values["phases"], "phases"), start=1):
+            phase_values = _ConfigFields(phase, f"phase {number}", required={"bars"},
+                                         optional={"target_fraction", "drift_log_return_per_bar", "waves"})
+
+            if "waves" in phase_values:
+                options = _ConfigFields(phase_values["waves"], f"phase {number} waves", required=set(),
+                                        optional={parameter.name for parameter in fields(WaveParameters)})
+                phase_values["waves"] = WaveParameters(**options)
+
+            phases.append(PhaseSpec(**phase_values))
+
+        values["phases"] = tuple(phases)
 
         if "clock" in values:
             values["clock"] = _ClockFromDict(values["clock"])
