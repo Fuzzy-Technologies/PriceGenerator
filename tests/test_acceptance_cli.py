@@ -2,6 +2,7 @@
 
 from importlib.util import find_spec
 import json
+import os
 import re
 import subprocess
 import sys
@@ -31,9 +32,12 @@ def candle_csv(tmp_path):
 def RunCLI(directory, *arguments):
     """Use the public module launcher without checkout import overrides."""
 
+    # The installed wheel is a second copy of the package, outside the source coverage run.
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("COV_CORE_")}
+
     return subprocess.run(
         [sys.executable, "-I", "-m", "pricegenerator", *arguments],
-        cwd=directory, capture_output=True, encoding="utf-8", timeout=30, check=False,
+        cwd=directory, env=environment, capture_output=True, encoding="utf-8", timeout=30, check=False,
     )
 
 
