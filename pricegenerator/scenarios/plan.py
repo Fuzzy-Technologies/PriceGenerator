@@ -88,8 +88,21 @@ class ScenarioPlan:
     def ToDict(self) -> dict[str, Any]:
         """Return the complete effective plan identity as detached JSON values."""
 
-        return {"kind": "scenario_plan", "version": 1, "model": self.model, "model_version": self.model_version,
+        plan = {"kind": "scenario_plan", "version": 1, "model": self.model, "model_version": self.model_version,
                 "rng": self.rng, "draw_scheme": self.draw_scheme, "configuration": self.configuration.ToDict()}
+
+        if self.events:
+            from pricegenerator.scenarios.clock import ScenarioClock
+
+            clock = ScenarioClock(self.clock, self.horizon)
+            plan["event_intervals"] = [
+                {"kind": event.kind, "start_bar": event.start_bar, "end_bar": event.EndBar(),
+                 "at": clock.Instant(event.start_bar).isoformat(),
+                 "expires_at": clock.Instant(event.EndBar()).isoformat() if event.EndBar() < self.horizon else None}
+                for event in self.events
+            ]
+
+        return plan
 
 
 def CompileScenario(spec: ScenarioSpec) -> ScenarioPlan:

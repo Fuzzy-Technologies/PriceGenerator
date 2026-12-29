@@ -488,12 +488,12 @@ class ScenarioSpec:
             values["clock"] = _ClockFromDict(values["clock"])
 
         if "events" in values:
-            events = _ConfigSequence(values["events"], "events")
-            values["events"] = tuple(
-                EventSpec(**_ConfigFields(event, f"event {number}", required={"kind", "start_bar", "value"},
-                                          optional={"bars"}))
-                for number, event in enumerate(events, start=1)
-            )
+            from pricegenerator.scenarios.clock import ScenarioClock
+            from pricegenerator.scenarios.events import ReadEvents
+
+            entries = _ConfigSequence(values.pop("events"), "events")
+            source = cls(**values)
+            values["events"] = ReadEvents(entries, ScenarioClock(source.clock, source.horizon))
 
         return cls(**values)
 
