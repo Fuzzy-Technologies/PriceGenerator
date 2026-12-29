@@ -1,5 +1,6 @@
 """Provide the keyboard-first Textual adapter for the offline research session."""
 
+from datetime import datetime
 from functools import partial
 import re
 from math import ceil
@@ -15,11 +16,12 @@ from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.geometry import Size
 from textual.message import Message
 from textual.suggester import SuggestFromList
-from textual.widgets import Input, Label, Rule, Select, Static
+from textual.widgets import Input, Label, ListItem, ListView, Rule, Select, Static
 from textual.worker import Worker, WorkerState
 
 from pricegenerator.config import REGIME_MODEL_VERSIONS, GenerationConfig
 from pricegenerator.rng import RNG_ENGINE_CHOICES
+from pricegenerator.scenarios import PhaseSpec, RegularClockSpec, ScenarioSpec
 from pricegenerator.workbench.png import ProbeImageWidget, RasterizePreview
 from pricegenerator.workbench.session import (
     LONG_RUN, Cancelled, DrawCandles, Export, LoadPreset, MakePreview, PrepareExport, RunExport, SavePreset,
@@ -668,3 +670,167 @@ class Workbench(App[None]):
             self._quit_requested = True
             self._cancelled.set()
             self._ShowStatus("Cancelling export…")
+
+
+class WaveTrialPreview(Static):
+    """Measure the trial plot after Textual resizes its own pane."""
+
+    def on_resize(self) -> None:
+        """Redraw when a terminal resize has settled on new content dimensions."""
+
+        self.app._DrawPreview()
+
+
+class WaveLayoutTrial(App[None]):
+    """Compare two layouts with an immutable wave fixture and a computed prefix."""
+
+    ENABLE_COMMAND_PALETTE = False
+    BINDINGS = [
+        Binding("f2", "preview", "Recompute preview", priority=True),
+        Binding("f7", "change_layout", "Switch layout", priority=True),
+        Binding("escape,ctrl+q", "quit", "Quit", priority=True),
+    ]
+    CSS = """
+    Screen { background: #1c1c1c; color: #e4e4e4; padding: 0 1; }
+    #trial-title { height: 1; color: #00f6ff; text-style: bold; }
+    #trial-clock, #trial-keys { height: 1; }
+    #trial-plan { height: 3; }
+    #trial-body { height: 1fr; }
+    #trial-body.split { layout: horizontal; }
+    #trial-phases { width: 1fr; height: auto; border: solid #00f6ff; padding: 0 1; }
+    #trial-body.split #trial-phases { width: 30; height: 1fr; margin-right: 1; }
+    #trial-body.split.wide #trial-phases { width: 36; }
+    #trial-phase-title { height: 1; text-style: bold; }
+    #trial-phase-list { height: 3; background: #1c1c1c; }
+    #trial-phase-list ListItem { height: 1; }
+    #trial-phase-list:focus ListItem.-highlight { background: #101044; color: #00f6ff; }
+    #trial-details { height: auto; }
+    #trial-preview { width: 1fr; height: 1fr; border: solid #00f6ff; padding: 0 1;
+                     text-wrap: nowrap; text-overflow: clip; }
+    #trial-keys { background: #101044; }
+    """
+    _START = "2026-01-03T05:30:00.123456+05:30"
+    _PHASE_NAMES = ("Up", "Down", "Sideways")
+    _PHASE_SYMBOLS = "UDS"
+
+    def __init__(self, layout: str) -> None:
+        """Set up the trial fixture without changing the generation workbench."""
+
+        super().__init__()
+        self._layout = layout
+        self._plan = ScenarioSpec(
+            tuple(PhaseSpec(bars, drift_log_return_per_bar=drift) for bars, drift in (
+                (50, 0.001), (100, -0.001), (150, 0.0),
+            )),
+            seed=42,
+            clock=RegularClockSpec(datetime.fromisoformat(self._START), 60),
+        )
+        self._preview: DataFrame | None = None
+
+    def compose(self) -> ComposeResult:
+        """Mount the same phase list, detail and preview widgets in both layouts."""
+
+        yield Static(id="trial-title", markup=False)
+        yield Static(f"Start {self._START}   60 s/bar   PCG64   Seed {self._plan.seed}", id="trial-clock", markup=False)
+        yield Static(id="trial-plan", markup=False)
+
+        with Container(id="trial-body"):
+            with Vertical(id="trial-phases"):
+                yield Static("Phases", id="trial-phase-title", markup=False)
+                yield ListView(*(ListItem(Label(markup=False)) for _ in self._plan.phases), id="trial-phase-list")
+                yield Static(id="trial-details", markup=False)
+
+            yield WaveTrialPreview(id="trial-preview", markup=False)
+
+        yield Static(" ↑/↓ Select phase   F2 Preview   F7 Switch layout   Esc Quit", id="trial-keys", markup=False)
+
+    def on_mount(self) -> None:
+        """Focus the list before showing the first measured preview."""
+
+        self.query_one("#trial-phase-list", ListView).focus()
+        self.action_preview()
+
+    def on_resize(self, _event: events.Resize) -> None:
+        """Reflow the current state without replacing widgets or preview rows."""
+
+        self._ApplyLayout()
+
+    def on_list_view_highlighted(self, _event: ListView.Highlighted) -> None:
+        """Describe the selected phase without requesting another preview."""
+
+        self._DrawPhases()
+
+    def action_change_layout(self) -> None:
+        """Toggle compact and split views with the same keyboard selection."""
+
+        self._layout = "split" if self._layout == "compact" else "compact"
+        self._ApplyLayout()
+
+    def action_preview(self) -> None:
+        """Compute an independent 2.3-engine demo with the existing preview path."""
+
+        clock = self._plan.clock
+        self._preview = MakePreview(GenerationConfig(
+            seed=self._plan.seed,
+            horizon=self._plan.horizon,
+            start=clock.start,
+            timeframe_seconds=clock.timeframe_seconds,
+            model="regime_v3",
+            rng_engine="pcg64",
+        ))
+        self._ApplyLayout()
+
+    def _ApplyLayout(self) -> None:
+        """Set geometry before measuring the text chart after layout settles."""
+
+        body = self.query_one("#trial-body", Container)
+        body.set_class(self._layout == "split", "split")
+        body.set_class(self.size.width >= 100, "wide")
+        self.query_one("#trial-title", Static).update(f"PriceGenerator · Wave layout trial · {self._layout.title()}")
+        self._DrawPhases()
+        self.call_after_refresh(self._DrawPreview)
+
+    def _DrawPhases(self) -> None:
+        """Show exact bar intervals and keep detail provenance next to the phase."""
+
+        phase_list = self.query_one("#trial-phase-list", ListView)
+        selected = phase_list.index if phase_list.index is not None else 0
+        intervals = self._plan.PhaseIntervals()
+
+        for index, (first, end) in enumerate(intervals):
+            marker = ">" if index == selected else " "
+            phase_list.children[index].query_one(Label).update(
+                f"{marker} {index + 1}  {self._PHASE_NAMES[index]:<8} {first + 1:>3}–{end:<3}",
+            )
+
+        phase = self._plan.phases[selected]
+        per_bar = f"{phase.drift_log_return_per_bar:+.2%}" if phase.drift_log_return_per_bar else "0.00%"
+        detail = f"{phase.bars} bars · {per_bar} log/bar"
+        source = "Origin: planned input"
+        fit = "Fit: —  Warnings: —"
+        separator = "\n" if self._layout == "split" else "  "
+        self.query_one("#trial-details", Static).update(f"{detail}{separator}{source}{separator}{fit}")
+
+    def _DrawPreview(self) -> None:
+        """Keep the symbolic full plan distinct from measured candles and prices."""
+
+        if self._preview is None:
+            return
+
+        total = self._plan.horizon
+        count = len(self._preview)
+        width = min(self.size.width - 2, total)
+        intervals = self._plan.PhaseIntervals()
+        segments = [symbol * (round(end / total * width) - round(first / total * width))
+                    for symbol, (first, end) in zip(self._PHASE_SYMBOLS, intervals, strict=True)]
+        marker = "└" + "─" * max(round(count / total * width) - 2, 0) + "┘"
+        self.query_one("#trial-plan", Static).update(
+            f"Plan · {total} bars   U Up  D Down  S Sideways\n{''.join(segments)}\n{marker} {count} of {total} calculated",
+        )
+        preview = self.query_one("#trial-preview", Static)
+        content = preview.content_size
+        data = self._preview
+        summary = (f"O {data.open.iat[0]:.2f}  C {data.close.iat[-1]:.2f}  "
+                   f"L {data.low.min():.2f}  H {data.high.max():.2f}")
+        chart = DrawCandles(data, content.width, max(2, content.height - 4))
+        preview.update(f"2.3 demo OHLCV · {count} of {total}\n{summary}\n{chart}")
