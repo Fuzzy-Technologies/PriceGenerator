@@ -1,0 +1,365 @@
+{
+  "training": {
+    "start": "2020-01-01",
+    "stop": "2024-01-01"
+  },
+  "holdout": {
+    "start": "2024-01-01",
+    "stop": "2025-01-01"
+  },
+  "timeframe_seconds": 86400,
+  "calendar_mode": "utc-daily",
+  "minimum_training_rows": 1000,
+  "minimum_holdout_rows": 240,
+  "seeds": [
+    0,
+    7,
+    42,
+    101,
+    2026,
+    4099,
+    65537,
+    1234567
+  ],
+  "block_sizes": [
+    5,
+    20,
+    60
+  ],
+  "minimum_evaluable_seeds": 6,
+  "minimum_pass_fraction": 0.75,
+  "metrics": [
+    {
+      "id": "shape_log_close_rmse",
+      "group": "shape",
+      "unit": "log price ratio",
+      "minimum_count": 60,
+      "tolerance": 0.1,
+      "definition": "Root mean square of paired log-close differences on the descriptive fit window.",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "shape_missed_turns",
+      "group": "shape",
+      "unit": "turn count",
+      "minimum_count": 2,
+      "tolerance": 1,
+      "definition": "Unmatched reference slope-sign changes. Treat absolute slopes through 0.001 log price per bar as sideways and match changes within five bars, earliest first.",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "shape_excess_phases",
+      "group": "shape",
+      "unit": "phase count",
+      "minimum_count": 1,
+      "tolerance": 2,
+      "definition": "Positive part of fitted phase count minus declared reference phase count on the descriptive fit window.",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_1_p05",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.01,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 1,
+      "quantile": 0.05,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_1_p50",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.01,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 1,
+      "quantile": 0.5,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_1_p95",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.01,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 1,
+      "quantile": 0.95,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_5_p05",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.03,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 5,
+      "quantile": 0.05,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_5_p50",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.03,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 5,
+      "quantile": 0.5,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_5_p95",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.03,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 5,
+      "quantile": 0.95,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_20_p05",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.06,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 20,
+      "quantile": 0.05,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_20_p50",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.06,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 20,
+      "quantile": 0.5,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_20_p95",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.06,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 20,
+      "quantile": 0.95,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_60_p05",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.1,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 60,
+      "quantile": 0.05,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_60_p50",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.1,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 60,
+      "quantile": 0.5,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "close_move_60_p95",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.1,
+      "definition": "Absolute difference of linear quantiles of log(close[t] / close[t-horizon]) within each evaluation path.",
+      "horizon": 60,
+      "quantile": 0.95,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "abs_return_lag_1",
+      "group": "statistical",
+      "unit": "Pearson correlation",
+      "minimum_count": 100,
+      "tolerance": 0.2,
+      "definition": "Absolute difference in Pearson correlation of abs one-bar log returns with their lagged values on paired evaluation-session ordinals.",
+      "horizon": null,
+      "quantile": null,
+      "lag": 1,
+      "requires_volume": false
+    },
+    {
+      "id": "abs_return_lag_5",
+      "group": "statistical",
+      "unit": "Pearson correlation",
+      "minimum_count": 100,
+      "tolerance": 0.2,
+      "definition": "Absolute difference in Pearson correlation of abs one-bar log returns with their lagged values on paired evaluation-session ordinals.",
+      "horizon": null,
+      "quantile": null,
+      "lag": 5,
+      "requires_volume": false
+    },
+    {
+      "id": "abs_return_lag_20",
+      "group": "statistical",
+      "unit": "Pearson correlation",
+      "minimum_count": 100,
+      "tolerance": 0.2,
+      "definition": "Absolute difference in Pearson correlation of abs one-bar log returns with their lagged values on paired evaluation-session ordinals.",
+      "horizon": null,
+      "quantile": null,
+      "lag": 20,
+      "requires_volume": false
+    },
+    {
+      "id": "body_log_std",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.01,
+      "definition": "Absolute difference in population standard deviation of log(close / open).",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "range_log_mean",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.01,
+      "definition": "Absolute difference in arithmetic mean of log(high / low).",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "upper_wick_log_mean",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.01,
+      "definition": "Absolute difference in arithmetic mean of log(high / max(open, close)).",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "lower_wick_log_mean",
+      "group": "statistical",
+      "unit": "log price ratio",
+      "minimum_count": 120,
+      "tolerance": 0.01,
+      "definition": "Absolute difference in arithmetic mean of log(min(open, close) / low).",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "drawdown_depth",
+      "group": "statistical",
+      "unit": "loss fraction",
+      "minimum_count": 120,
+      "tolerance": 0.1,
+      "definition": "Absolute difference of maximum 1 - close / running peak close, using only evaluation closes.",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "drawdown_duration",
+      "group": "statistical",
+      "unit": "session count",
+      "minimum_count": 120,
+      "tolerance": 30,
+      "definition": "Absolute difference in longest consecutive evaluation bars below their running peak close.",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": false
+    },
+    {
+      "id": "volume_abs_return_correlation",
+      "group": "statistical",
+      "unit": "Pearson correlation",
+      "minimum_count": 120,
+      "tolerance": 0.2,
+      "definition": "Absolute difference in Pearson correlation of volume[t] with abs(log(close[t] / close[t-1])) inside evaluation.",
+      "horizon": null,
+      "quantile": null,
+      "lag": null,
+      "requires_volume": true
+    }
+  ],
+  "schema_version": 1,
+  "baselines": [
+    {
+      "id": "flat",
+      "input_scope": "training only",
+      "definition": "Use the last training close for every OHLC value. Volume is unavailable."
+    },
+    {
+      "id": "iid_training",
+      "input_scope": "training only",
+      "definition": "Sample complete training candle innovations with replacement, one per bar."
+    },
+    {
+      "id": "contiguous_training",
+      "input_scope": "training only",
+      "definition": "Sample complete contiguous training innovation blocks with replacement using each declared block size."
+    },
+    {
+      "id": "shuffle_control",
+      "input_scope": "one generated path",
+      "definition": "Seeded permutation without replacement of joint candle innovations before rebuilding the path. Use only as a statistical dependence control."
+    }
+  ],
+  "initialization": "last_training_close",
+  "statistical_scope": "independent_holdout",
+  "shape_scope": "descriptive_fit_window",
+  "path_quantiles": [
+    0.05,
+    0.5,
+    0.95
+  ],
+  "quantile_method": "linear"
+}
