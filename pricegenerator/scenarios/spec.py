@@ -1,0 +1,308 @@
+"""Describe and validate versioned scenario inputs without generating bars."""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from itertools import accumulate, pairwise
+import math
+from typing import Literal
+
+
+_DEFAULT_START = datetime(2000, 1, 1, tzinfo=timezone.utc)
+_UTC_MIN = datetime(1678, 1, 1, tzinfo=timezone.utc)
+_UTC_STOP = datetime(2262, 1, 1, tzinfo=timezone.utc)
+_MAX_BAR_COUNT = 2 ** 63 - 1
+_MAX_TIMEFRAME_SECONDS = 9_223_372_036
+
+
+def _Integer(value: int, name: str, minimum: int, maximum: int = _MAX_BAR_COUNT) -> None:
+    """Require exact integer arithmetic within the declared bounds."""
+
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be an integer in [{minimum}, {maximum}]")
+
+
+def _Finite(value: float, name: str) -> float:
+    """Normalize finite real inputs to the engine's floating-point precision."""
+
+    try:
+        if not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value):
+            return float(value)
+
+    except OverflowError as error:
+        raise ValueError(f"{name} must be a finite real number") from error
+
+    raise ValueError(f"{name} must be a finite real number")
+
+
+def _UTCInstant(value: datetime, name: str) -> datetime:
+    """Normalize aware instants and reject ambiguous or nonexistent wall times."""
+
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{name} must be a timezone-aware datetime")
+
+    if getattr(value, "nanosecond", 0) != 0:
+        raise ValueError(f"{name} supports at most microsecond precision")
+
+    try:
+        instant = value.astimezone(timezone.utc)
+        local = instant.astimezone(value.tzinfo)
+
+    except (ValueError, OverflowError) as error:
+        raise ValueError(f"{name} cannot be normalized to UTC") from error
+
+    if local.replace(tzinfo=None) != value.replace(tzinfo=None):
+        raise ValueError(f"{name} is a nonexistent local time")
+
+    if value.replace(fold=0).utcoffset() != value.replace(fold=1).utcoffset():
+        raise ValueError(f"{name} is an ambiguous local time and requires an explicit offset")
+
+    # Native datetime arithmetic permits spans beyond a signed nanosecond duration.
+    return datetime.combine(instant.date(), instant.time(), timezone.utc)
+
+
+@dataclass(frozen=True, slots=True)
+class RegularClockSpec:
+    """Specify consecutive UTC bar starts at a fixed whole-second interval."""
+
+    start: datetime = _DEFAULT_START
+    timeframe_seconds: int = 3600
+    kind: Literal["regular"] = field(default="regular", init=False)
+
+    def __post_init__(self) -> None:
+        """Check the fixed interval and normalize the first bar start."""
+
+        _Integer(self.timeframe_seconds, "timeframe_seconds", 1, _MAX_TIMEFRAME_SECONDS)
+        start = _UTCInstant(self.start, "clock.start")
+
+        if not _UTC_MIN <= start < _UTC_STOP:
+            raise ValueError("clock.start is outside the supported UTC range")
+
+        object.__setattr__(self, "start", start)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionWindow:
+    """Specify an open window with an inclusive start and exclusive end."""
+
+    start: datetime
+    end: datetime
+
+    def __post_init__(self) -> None:
+        """Check chronological bounds after normalizing both endpoints."""
+
+        start = _UTCInstant(self.start, "session.start")
+        end = _UTCInstant(self.end, "session.end")
+
+        if not _UTC_MIN <= start < end <= _UTC_STOP:
+            raise ValueError("session windows need ordered endpoints in the supported UTC range")
+
+        object.__setattr__(self, "start", start)
+        object.__setattr__(self, "end", end)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionClockSpec:
+    """Specify available UTC bar starts from ordered trading windows."""
+
+    windows: tuple[SessionWindow, ...]
+    timeframe_seconds: int = 3600
+    kind: Literal["session"] = field(default="session", init=False)
+
+    def __post_init__(self) -> None:
+        """Require disjoint open windows aligned to the bar duration."""
+
+        _Integer(self.timeframe_seconds, "timeframe_seconds", 1, _MAX_TIMEFRAME_SECONDS)
+
+        if not isinstance(self.windows, tuple) or not self.windows or any(
+            not isinstance(window, SessionWindow) for window in self.windows
+        ):
+            raise ValueError("session clock needs a nonempty tuple of SessionWindow values")
+
+        duration = timedelta(seconds=self.timeframe_seconds)
+
+        for window in self.windows:
+            if (window.end - window.start) % duration != timedelta(0):
+                raise ValueError("session window length must be a whole number of bar intervals")
+
+        if any(previous.end > current.start for previous, current in pairwise(self.windows)):
+            raise ValueError("session windows must be increasing and disjoint")
+
+    def BarCapacity(self) -> int:
+        """Count scheduled bars without creating timestamps."""
+
+        duration = timedelta(seconds=self.timeframe_seconds)
+
+        return sum((window.end - window.start) // duration for window in self.windows)
+
+
+@dataclass(frozen=True, slots=True)
+class PhaseSpec:
+    """Assign a fractional total target or a log-return drift to consecutive bars.
+
+    A target fraction of 0.08 means a total 8% gain over the phase. Drift is a
+    log return per bar. Zero is an explicit value in either mode.
+    """
+
+    bars: int
+    target_fraction: float | None = field(default=None, kw_only=True)
+    drift_log_return_per_bar: float | None = field(default=None, kw_only=True)
+
+    def __post_init__(self) -> None:
+        """Require a positive length and exactly one kind of return."""
+
+        _Integer(self.bars, "phase bars", 1)
+
+        if (self.target_fraction is None) == (self.drift_log_return_per_bar is None):
+            raise ValueError("phase requires exactly one of target_fraction and drift_log_return_per_bar")
+
+        if self.target_fraction is not None:
+            target = _Finite(self.target_fraction, "target_fraction")
+
+            if target <= -1:
+                raise ValueError("target_fraction must be greater than -1")
+
+            object.__setattr__(self, "target_fraction", target)
+
+        else:
+            drift = _Finite(self.drift_log_return_per_bar, "drift_log_return_per_bar")
+            object.__setattr__(self, "drift_log_return_per_bar", drift)
+
+
+@dataclass(frozen=True, slots=True)
+class EventSpec:
+    """Apply an explicit event to the half-open interval of zero-based bars.
+
+    An ``opening_gap`` is a simple return fraction applied to the open of one
+    bar. The other kinds are finite multiplicative factors for volatility or
+    volume throughout the interval. Volatility may be zero. Volume stays positive.
+    """
+
+    kind: Literal["opening_gap", "volatility_multiplier", "volume_multiplier"]
+    start_bar: int
+    value: float
+    bars: int = field(default=1, kw_only=True)
+
+    def __post_init__(self) -> None:
+        """Check event units and interval before checking the scenario horizon."""
+
+        _Integer(self.start_bar, "event start_bar", 0)
+        _Integer(self.bars, "event bars", 1)
+        _Integer(self.EndBar(), "event end bar", 1)
+        value = _Finite(self.value, "event value")
+
+        match self.kind:
+            case "opening_gap":
+                if self.bars != 1 or value <= -1:
+                    raise ValueError("opening_gap must affect one bar with a return fraction greater than -1")
+            case "volatility_multiplier":
+                if value < 0:
+                    raise ValueError("volatility_multiplier must be nonnegative")
+            case "volume_multiplier":
+                if value <= 0:
+                    raise ValueError("volume_multiplier must be positive")
+            case _:
+                raise ValueError("unsupported event kind")
+
+        object.__setattr__(self, "value", value)
+
+    def EndBar(self) -> int:
+        """Return the exclusive end of the event's bar interval."""
+
+        return self.start_bar + self.bars
+
+
+@dataclass(frozen=True, slots=True)
+class ScenarioSpec:
+    """Define an editable v1 scenario as a validated snapshot of explicit inputs.
+
+    Phases have one shared return mode. The horizon is their total length, and
+    an explicit horizon must agree with that total. Use dataclasses.replace to
+    edit a snapshot. Pass horizon=None to rederive it after changing lengths.
+    """
+
+    phases: tuple[PhaseSpec, ...]
+    clock: RegularClockSpec | SessionClockSpec = field(default_factory=RegularClockSpec, kw_only=True)
+    seed: int = field(default=0, kw_only=True)
+    initial_price: float = field(default=100.0, kw_only=True)
+    horizon: int | None = field(default=None, kw_only=True)
+    events: tuple[EventSpec, ...] = field(default=(), kw_only=True)
+    kind: Literal["scenario"] = field(default="scenario", kw_only=True)
+    version: Literal[1] = field(default=1, kw_only=True)
+
+    def __post_init__(self) -> None:
+        """Validate complete inputs before they can reach the compiler."""
+
+        if self.kind != "scenario" or type(self.version) is not int or self.version != 1:
+            raise ValueError("unsupported scenario kind or version")
+
+        if type(self.seed) is not int:
+            raise ValueError("seed must be an integer")
+
+        if not isinstance(self.phases, tuple) or not self.phases or any(
+            not isinstance(phase, PhaseSpec) for phase in self.phases
+        ):
+            raise ValueError("scenario needs a nonempty tuple of PhaseSpec values")
+
+        mode_is_target = self.phases[0].target_fraction is not None
+
+        if any((phase.target_fraction is not None) != mode_is_target for phase in self.phases):
+            raise ValueError("scenario cannot mix target and drift phases")
+
+        horizon = sum(phase.bars for phase in self.phases)
+        _Integer(horizon, "phase horizon", 1)
+
+        if self.horizon is not None:
+            _Integer(self.horizon, "horizon", 1)
+
+            if self.horizon != horizon:
+                raise ValueError("horizon must equal the total phase length")
+
+        price = _Finite(self.initial_price, "initial_price")
+
+        if price <= 0:
+            raise ValueError("initial_price must be positive")
+
+        if isinstance(self.clock, RegularClockSpec):
+            step = timedelta(seconds=self.clock.timeframe_seconds)
+            capacity = (_UTC_STOP - self.clock.start - timedelta(microseconds=1)) // step + 1
+
+            if horizon > capacity:
+                raise ValueError("scenario timestamps would exceed the supported UTC range")
+
+        elif isinstance(self.clock, SessionClockSpec):
+            if horizon > self.clock.BarCapacity():
+                raise ValueError("scenario horizon exceeds the session clock's bar capacity")
+
+        else:
+            raise ValueError("clock must be a RegularClockSpec or SessionClockSpec")
+
+        self._ValidateEvents(horizon, mode_is_target)
+        object.__setattr__(self, "horizon", horizon)
+        object.__setattr__(self, "initial_price", price)
+
+    def PhaseIntervals(self) -> tuple[tuple[int, int], ...]:
+        """Return the ordered, half-open, zero-based bar intervals."""
+
+        return tuple(pairwise(accumulate((phase.bars for phase in self.phases), initial=0)))
+
+    def _ValidateEvents(self, horizon: int, mode_is_target: bool) -> None:
+        """Reject events incompatible with the phase mode or with other events."""
+
+        if not isinstance(self.events, tuple) or any(not isinstance(event, EventSpec) for event in self.events):
+            raise ValueError("scenario events must be a tuple of EventSpec values")
+
+        if mode_is_target and self.events:
+            raise ValueError("scenario events require drift phases")
+
+        ends_by_kind = {}
+
+        for event in sorted(self.events, key=lambda event: event.start_bar):
+            stop = event.EndBar()
+
+            if stop > horizon:
+                raise ValueError("event interval exceeds the scenario horizon")
+
+            if event.start_bar < ends_by_kind.get(event.kind, 0):
+                raise ValueError(f"overlapping {event.kind} events are incompatible")
+
+            ends_by_kind[event.kind] = stop
