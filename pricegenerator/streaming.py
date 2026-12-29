@@ -15,7 +15,10 @@ from pricegenerator.extended_models import (
 from pricegenerator.scenario import Fingerprint, _ManifestFromFingerprint, _NewFingerprint, _ReplayConfig, _UpdateFingerprint
 from pricegenerator.io import _CheckCountVolume, _WriteCanonicalCSV
 from pricegenerator.market_data import OHLCV_COLUMNS, TimestampRange, ValidateOHLCV
-from pricegenerator.models import GenerateBatches
+from pricegenerator.models import GenerateBatches, GenerateWavesBatches
+from pricegenerator.scenarios.manifest import CreatePlanManifest, PlanFromManifest
+from pricegenerator.scenarios.plan import ScenarioPlan
+from pricegenerator.scenarios.spec import SessionClockSpec
 
 
 def GenerateChunks(config, *, chunk_size=10_000, reference=None):
@@ -32,6 +35,11 @@ def GenerateChunks(config, *, chunk_size=10_000, reference=None):
     if isinstance(config, BootstrapConfig) != (reference is not None):
         raise ValueError("Bootstrap generation requires a reference. Other models reject it.")
 
+    if type(config) is ScenarioPlan:
+        yield from _PlanChunks(config, chunk_size)
+
+        return
+
     if isinstance(config, GenerationConfig):
         batches = GenerateBatches(config, batch_size=chunk_size)
         count = config.horizon
@@ -47,7 +55,7 @@ def GenerateChunks(config, *, chunk_size=10_000, reference=None):
         count = config.count
 
     else:
-        raise TypeError("GenerateChunks requires a GenerationConfig, BootstrapConfig or ScriptedConfig")
+        raise TypeError("GenerateChunks requires a GenerationConfig, BootstrapConfig, ScriptedConfig or ScenarioPlan")
 
     offset = 0
     start_ns = pd.Timestamp(config.start).value
@@ -66,6 +74,41 @@ def GenerateChunks(config, *, chunk_size=10_000, reference=None):
 
     if offset != count:
         raise RuntimeError("The generation model stopped before the configured horizon")
+
+
+def _PlanChunks(plan: ScenarioPlan, chunk_size: int):
+    """Keep one model iterator and attach resolved UTC instants to its row batches."""
+
+    from pricegenerator.scenarios.clock import ScenarioClock
+
+    if plan.model == "scripted_v1":
+        from pricegenerator.scenarios.targets import TargetRows
+
+        batches = _RowBatches(TargetRows(plan), min(chunk_size, plan.horizon))
+
+    elif plan.model == "waves_v1":
+        batches = GenerateWavesBatches(plan, batch_size=chunk_size)
+
+    else:
+        raise ValueError(f"Unsupported scenario plan model: {plan.model}")
+
+    clock = ScenarioClock(plan.clock, plan.horizon)
+
+    def Frames():
+        """Assign each batch its absolute bar ordinals before schedule validation."""
+
+        offset = 0
+
+        for values in batches:
+            frame = pd.DataFrame(values, columns=OHLCV_COLUMNS[1:], dtype="float64")
+            _PositivePrices(frame)
+            stop = offset + len(frame)
+            frame.insert(0, "datetime", clock.Range(offset, stop))
+            offset = stop
+
+            yield frame
+
+    yield from clock.ValidateChunks(Frames())
 
 
 def _RowBatches(rows, chunk_size):
@@ -136,7 +179,16 @@ def _Stream(config, destination, chunk_size, reference, progress, *, expected=No
     """Finish integrity checks inside the atomic writer, before publishing a path."""
 
     digest = _NewFingerprint() if record else None
-    total = config.horizon if isinstance(config, GenerationConfig) else config.count
+
+    if type(config) is ScenarioPlan:
+        total = config.horizon
+        # A session can start off the previous session's interval grid. The clock
+        # already verifies absolute timestamps, so require only order at the writer.
+        timeframe = None if isinstance(config.clock, SessionClockSpec) else config.clock.timeframe_seconds
+
+    else:
+        total = config.horizon if isinstance(config, GenerationConfig) else config.count
+        timeframe = config.timeframe_seconds
 
     def CheckedChunks():
         """Update progress only after the corresponding CSV rows have been written."""
@@ -160,7 +212,7 @@ def _Stream(config, destination, chunk_size, reference, progress, *, expected=No
             raise ValueError("replayed data fingerprint does not match the manifest")
 
     WriteCSVChunks(
-        CheckedChunks(), destination, timeframe_seconds=config.timeframe_seconds, allow_gaps=False,
+        CheckedChunks(), destination, timeframe_seconds=timeframe, allow_gaps=timeframe is None,
         volume_as_count=isinstance(config, GenerationConfig) and config.model == COUNT_MODEL_ID,
     )
 
@@ -186,6 +238,9 @@ def ExportScenario(config, destination, *, chunk_size=10_000, reference=None, pr
     elif isinstance(config, GenerationConfig):
         manifest = _ManifestFromFingerprint(config, "")
 
+    elif type(config) is ScenarioPlan:
+        manifest = CreatePlanManifest(config, "0" * 64)
+
     else:
         raise TypeError("Unsupported scenario configuration")
 
@@ -203,7 +258,11 @@ def ReplayToCSV(manifest, destination, *, chunk_size=10_000, strict_environment=
 
     model = manifest.get("model")
 
-    if model == "bootstrap_v1":
+    if manifest.get("kind") == "scenario_run":
+        config = PlanFromManifest(manifest, strict_environment=strict_environment)
+        expected = manifest["output_fingerprint"]
+
+    elif model == "bootstrap_v1":
         manifest = _CheckManifest(manifest, model, "numpy.PCG64", strict_environment=strict_environment)
 
         if reference is None or Fingerprint(reference) != manifest["source_fingerprint"]:
