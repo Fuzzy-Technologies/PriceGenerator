@@ -131,10 +131,19 @@ def _Parser() -> argparse.ArgumentParser:
     generate.add_argument("--output", type=Path, required=True)
     generate.add_argument("--manifest", type=Path)
     generate.add_argument("--model", choices=("regime_v2", "regime_v3", "scripted_v1", "bootstrap_v1"))
-    generate.add_argument("--reference", type=Path, help="Source CSV for bootstrap_v1 only.")
+    generate.add_argument("--reference", type=Path, help="Original source CSV for bootstrap or session blocks.")
+    fit = commands.add_parser("fit", help="Fit an editable scenario from local training candles.")
+    fit.add_argument("--reference", type=Path, required=True, help="Regular OHLCV training CSV.")
+    fit.add_argument("--output", type=Path, required=True, help="New scenario JSON. Existing files are preserved.")
+    fit.add_argument("--diagnostics", type=Path, help="Separate fit evidence and parameter origins.")
+    fit.add_argument("--mode", choices=("statistical", "shape", "blocks"), default="statistical")
+    fit.add_argument("--seed", type=int, default=0, help="Generation seed, independent of estimation (default: 0).")
+    fit.add_argument("--granularity", type=float, help="Log-price split penalty scale (default: 0.0035).")
+    fit.add_argument("--minimum-bars", type=int, help="Minimum phase length (default: 12).")
+    fit.add_argument("--block-length", type=int, help="Maximum contiguous block length in blocks mode.")
     replay = commands.add_parser("replay", help="Verify a manifest and reproduce canonical OHLCV.")
     replay.add_argument("input", type=Path)
-    replay.add_argument("--reference", type=Path, help="Original source CSV for bootstrap_v1 only.")
+    replay.add_argument("--reference", type=Path, help="Original source CSV for bootstrap or session blocks.")
     replay.add_argument("--output", type=Path, required=True)
     replay.add_argument("--allow-environment-change", action="store_true", help="Still require exact fingerprint equality.")
     validate = commands.add_parser("validate", help="Validate canonical CSV and print structural evidence.")
@@ -217,12 +226,35 @@ def _ScenarioConfiguration(arguments: argparse.Namespace, values: dict[str, Any]
     return CompileScenario(spec)
 
 
-def _SeriesConfiguration(arguments):
+def _GenerateBlocks(arguments: argparse.Namespace, supplied: dict[str, Any]) -> None:
+    """Bind the matching training input once before generating a block path."""
+
+    from pricegenerator.scenarios.blocks import ExportBlocks, LoadBlockPlan
+    from pricegenerator.scenarios.history import ReadReference
+
+    if arguments.reference is None:
+        raise ValueError("session blocks require --reference with the original training CSV")
+
+    if any(getattr(arguments, name) is not None for name in (
+        "model", "rng_engine", "waves", "seed", "start", "timeframe_seconds", "horizon",
+    )):
+        raise ValueError("session blocks do not accept generation overrides")
+
+    training = ReadReference(arguments.reference)
+    plan = LoadBlockPlan(supplied, training)
+    manifest = ExportBlocks(plan, training, arguments.output, chunk_size=arguments.chunk_size)
+
+    if arguments.manifest is not None:
+        _WriteJSON(manifest, arguments.manifest)
+
+
+def _SeriesConfiguration(arguments, supplied=None):
     """Keep named empirical and scripted inputs separate from regime settings."""
 
     from pricegenerator.extended_models import BootstrapConfig, ScriptedConfig
 
-    supplied = _ConfigurationValues(arguments)
+    if supplied is None:
+        supplied = _ConfigurationValues(arguments)
 
     if arguments.waves is not None or "kind" in supplied:
         return _ScenarioConfiguration(arguments, supplied)
@@ -252,11 +284,31 @@ def _Execute(arguments: argparse.Namespace) -> None:
 
     from pricegenerator.io import ReadCSV
 
-    if arguments.command == "generate":
+    if arguments.command == "fit":
+        from pricegenerator.scenarios.fit import FitScenario, SaveFit
+
+        _DistinctPaths([arguments.reference], [arguments.output, arguments.diagnostics])
+        options = {name: getattr(arguments, name) for name in ("granularity", "minimum_bars", "block_length")
+                   if getattr(arguments, name) is not None}
+
+        if arguments.mode == "blocks" and options.keys() & {"minimum_bars", "granularity"}:
+            raise ValueError("blocks do not use --granularity or --minimum-bars")
+
+        result = FitScenario(arguments.reference, mode=arguments.mode, seed=arguments.seed, **options)
+        SaveFit(result, arguments.output, diagnostics=arguments.diagnostics)
+
+    elif arguments.command == "generate":
         from pricegenerator.streaming import ExportScenario, _Stream
 
         _DistinctPaths([arguments.config, arguments.reference], [arguments.output, arguments.manifest])
-        config = _SeriesConfiguration(arguments)
+        supplied = _ConfigurationValues(arguments)
+
+        if supplied.get("kind") == "session_blocks":
+            _GenerateBlocks(arguments, supplied)
+
+            return
+
+        config = _SeriesConfiguration(arguments, supplied)
         reference = ReadCSV(arguments.reference) if arguments.reference else None
 
         if arguments.manifest is not None:
@@ -270,8 +322,22 @@ def _Execute(arguments: argparse.Namespace) -> None:
         from pricegenerator.streaming import ReplayToCSV
 
         _DistinctPaths([arguments.input, arguments.reference], [arguments.output])
+        manifest = _ReadJSON(arguments.input)
+
+        if isinstance(manifest, dict) and manifest.get("kind") == "session_blocks_run":
+            from pricegenerator.scenarios.blocks import ReplayBlocks
+            from pricegenerator.scenarios.history import ReadReference
+
+            if arguments.reference is None:
+                raise ValueError("session block replay requires --reference with the original training CSV")
+
+            ReplayBlocks(manifest, ReadReference(arguments.reference), arguments.output, chunk_size=arguments.chunk_size,
+                         strict_environment=not arguments.allow_environment_change)
+
+            return
+
         ReplayToCSV(
-            _ReadJSON(arguments.input), arguments.output, chunk_size=arguments.chunk_size,
+            manifest, arguments.output, chunk_size=arguments.chunk_size,
             strict_environment=not arguments.allow_environment_change,
             reference=ReadCSV(arguments.reference) if arguments.reference else None,
         )
