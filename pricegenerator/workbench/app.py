@@ -25,6 +25,7 @@ from textual.worker import Worker, WorkerState
 from pricegenerator.config import REGIME_MODEL_VERSIONS, GenerationConfig
 from pricegenerator.rng import RNG_ENGINE_CHOICES
 from pricegenerator.scenarios import PhaseSpec, RegularClockSpec, ScenarioSpec
+from pricegenerator.scenarios.plan import CompileScenario, ScenarioPlan
 from pricegenerator.workbench.png import ProbeImageWidget, RasterizePreview
 from pricegenerator.workbench.session import (
     LONG_RUN, Cancelled, DrawCandles, Export, LoadPreset, MakePreview, PrepareExport, RunExport, SavePreset,
@@ -56,12 +57,13 @@ type _DraftState = tuple[str, str, str, str, str, str, int]
 class Progress(Message):
     """Carry one observed chunk boundary from the worker to the event loop."""
 
-    def __init__(self, completed: int, total: int) -> None:
+    def __init__(self, completed: int, total: int, *, run: int | None = None) -> None:
         """Store immutable progress counters and their observation time."""
 
         super().__init__()
         self.completed = completed
         self.total = total
+        self.run = run
         self.observed_at = monotonic()
 
 
@@ -747,7 +749,9 @@ class WaveLayoutTrial(App[None]):
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [
         Binding("f1", "help", "Keys"),
-        Binding("f2", "preview", "Recompute preview"),
+        Binding("f2", "preview", "Preview"),
+        Binding("f3", "save", "CSV + manifest"),
+        Binding("f4", "html", "HTML"),
         Binding("f5", "save_preset", "Save preset"),
         Binding("f6", "open_preset", "Open preset"),
         Binding("f7", "change_layout", "Switch layout"),
@@ -758,8 +762,8 @@ class WaveLayoutTrial(App[None]):
         Binding("shift+down", "move_phase(1)", "Move down", show=False),
         Binding("delete", "remove_phase", "Remove", show=False),
         Binding("ctrl+z", "undo", "Undo", show=False),
-        Binding("escape", "quit", "Quit"),
-        Binding("ctrl+q", "quit", "Quit", priority=True),
+        Binding("escape", "cancel_or_quit", "Cancel or quit"),
+        Binding("ctrl+q", "request_quit", "Quit", priority=True),
     ]
     CSS = """
     Screen { background: #1c1c1c; color: #e4e4e4; padding: 0 1; }
@@ -779,6 +783,9 @@ class WaveLayoutTrial(App[None]):
     #trial-preview { width: 1fr; height: 1fr; border: solid #00f6ff; padding: 0 1;
                      text-wrap: nowrap; text-overflow: clip; }
     #trial-preview:focus { border: solid #ffdf87; }
+    #trial-output-row { height: 1; }
+    #trial-output-row Label { width: 14; }
+    #trial-output { width: 1fr; }
     #trial-keys { background: #101044; }
     """
     _START = "2026-01-03T05:30:00.123456+05:30"
@@ -801,6 +808,15 @@ class WaveLayoutTrial(App[None]):
         self._syncing_list = False
         self._preset_path = "waves.preset.json"
         self._preview: DataFrame | None = None
+        self._preview_worker: Worker | None = None
+        self._requested_revision: int | None = None
+        self._pending_preview: tuple[int, ScenarioPlan] | None = None
+        self._preview_revision: int | None = None
+        self._export_worker: Worker | None = None
+        self._pending_confirmation: Export | None = None
+        self._cancelled = Event()
+        self._export_run = 0
+        self._quit_requested = False
 
     def compose(self) -> ComposeResult:
         """Mount the same phase list, detail and preview widgets in both layouts."""
@@ -818,8 +834,9 @@ class WaveLayoutTrial(App[None]):
 
             yield WaveTrialPreview(id="trial-preview", markup=False)
 
+        yield Horizontal(Label("Output prefix"), Input("waves", id="trial-output", compact=True), id="trial-output-row")
         yield Static("Ready", id="trial-status", markup=False)
-        yield Static(" ↑/↓ Select  Enter Edit  A Add  F1 Keys  F5/F6 Preset  F7 Layout", id="trial-keys", markup=False)
+        yield Static(" Enter Edit  A Add  F1 Keys  F2 Preview  F3 CSV  F4 HTML  F7 Layout", id="trial-keys", markup=False)
 
     def on_mount(self) -> None:
         """Focus the list before showing the first measured preview."""
@@ -853,7 +870,7 @@ class WaveLayoutTrial(App[None]):
     def _RememberFocus(self) -> None:
         """Capture the logical focus before a new undoable edit begins."""
 
-        if self.focused is not None and self.focused.id in {"trial-phase-list", "trial-preview"}:
+        if self.focused is not None and self.focused.id in {"trial-phase-list", "trial-preview", "trial-output"}:
             self._draft.Focus(self.focused.id)
 
     async def _SyncDraft(self, message: str | None) -> None:
@@ -864,6 +881,10 @@ class WaveLayoutTrial(App[None]):
 
         if self._rendered_revision != self._draft.Revision():
             snapshot = self._draft.Snapshot()
+            self._preview = None
+            self._preview_revision = None
+            self._pending_preview = None
+            self._pending_confirmation = None
             phase_list = self.query_one("#trial-phase-list", ListView)
             self._syncing_list = True
 
@@ -875,12 +896,11 @@ class WaveLayoutTrial(App[None]):
             finally:
                 self._syncing_list = False
 
-            self._preview = None
             self._rendered_revision = self._draft.Revision()
             self.query_one(f"#{snapshot.focus}").focus()
             self._ApplyLayout()
 
-        self.query_one("#trial-status", Static).update(message)
+        self._SetWaveStatus(message)
 
     async def _EditImmediately(self, edit: Callable[[], bool], success: str) -> None:
         """Validate a shortcut edit and report whether it changed the draft."""
@@ -999,7 +1019,8 @@ class WaveLayoutTrial(App[None]):
         self.push_screen(WaveForm(
             "Wave editor keys\n↑/↓ Select · Enter Edit · A Add · D Duplicate\n"
             "Shift+↑/↓ Move · Delete Remove · P Paste · Ctrl+Z Undo\n"
-            "Tab Focus preview or phases · F2 2.3 demo\n"
+            "Tab Focus phases, preview or output prefix · F2 Preview\n"
+            "F3 CSV + replay manifest · F4 HTML · Esc Cancel\n"
             "F5 Save preset · F6 Open preset · F7 Switch layout"
         ))
 
@@ -1010,20 +1031,172 @@ class WaveLayoutTrial(App[None]):
         self._ApplyLayout()
 
     def action_preview(self) -> None:
-        """Compute an independent 2.3-engine demo with the existing preview path."""
+        """Coalesce repeated requests and queue only the newest draft revision."""
 
-        spec = self._draft.Snapshot().spec
-        clock = spec.clock
-        start = clock.start if isinstance(clock, RegularClockSpec) else clock.windows[0].start
-        self._preview = MakePreview(GenerationConfig(
-            seed=spec.seed,
-            horizon=spec.horizon,
-            start=start,
-            timeframe_seconds=clock.timeframe_seconds,
-            model="regime_v3",
-            rng_engine="pcg64",
-        ))
-        self._ApplyLayout()
+        revision = self._draft.Revision()
+
+        if self._preview_revision == revision or self._requested_revision == revision or (
+            self._pending_preview is not None and self._pending_preview[0] == revision
+        ):
+            return
+
+        try:
+            plan = CompileScenario(self._draft.Snapshot().spec)
+
+        except ValueError as error:
+            self._SetWaveStatus(f"Preview blocked: {error}")
+
+            return
+
+        if self._preview_worker is None:
+            self._StartWavePreview(revision, plan)
+
+        else:
+            self._pending_preview = (revision, plan)
+
+            if self._export_worker is None and self._pending_confirmation is None:
+                self._SetWaveStatus("Preview queued for current draft")
+
+    def _StartWavePreview(self, revision: int, plan: ScenarioPlan) -> None:
+        """Start a worker that reads one bounded prefix of the frozen plan."""
+
+        self._pending_preview = None
+        self._requested_revision = revision
+        self._preview_worker = self.run_worker(partial(MakePreview, plan), thread=True, exit_on_error=False)
+
+        if self._export_worker is None and self._pending_confirmation is None:
+            self._SetWaveStatus("Generating preview…")
+
+    def _SetWaveStatus(self, message: str) -> None:
+        """Display status and errors in the same compact row in both layouts."""
+
+        self.query_one("#trial-status", Static).update(message)
+
+    def _RequestWaveExport(self, *, html: bool) -> None:
+        """Freeze one plan and destination before asking for confirmation or exporting."""
+
+        if self._export_worker is not None:
+            return
+
+        try:
+            prefix = self.query_one("#trial-output", Input).value
+            job = PrepareExport(CompileScenario(self._draft.Snapshot().spec), prefix, html=html)
+
+        except (OSError, ValueError) as error:
+            self._pending_confirmation = None
+            self._SetWaveStatus(f"Export blocked: {error}")
+
+            return
+
+        if not html and job.config.horizon >= LONG_RUN and job != self._pending_confirmation:
+            self._pending_confirmation = job
+            self._SetWaveStatus(f"{job.config.horizon:,} bars · F3 confirm · Esc cancel")
+
+            return
+
+        self._pending_confirmation = None
+        self._cancelled = Event()
+        self._export_run += 1
+        run = self._export_run
+        self._SetWaveStatus("Exporting…")
+
+        def Report(completed: int, total: int) -> None:
+            """Send progress back to Textual with the frozen export's identity."""
+
+            self.post_message(Progress(completed, total, run=run))
+
+        self._export_worker = self.run_worker(partial(RunExport, job, self._cancelled, Report), thread=True, exit_on_error=False)
+
+    def action_save(self) -> None:
+        """Export the current wave scenario as complete CSV and a manifest."""
+
+        self._RequestWaveExport(html=False)
+
+    def action_html(self) -> None:
+        """Export the current wave scenario as a complete offline chart."""
+
+        self._RequestWaveExport(html=True)
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        """Require renewed confirmation whenever the destination changes."""
+
+        if event.input.id == "trial-output" and self._pending_confirmation is not None:
+            self._pending_confirmation = None
+            self._SetWaveStatus("Destination changed · F3 to review the full export")
+
+    def on_progress(self, event: Progress) -> None:
+        """Ignore observations from cancelled or superseded exports."""
+
+        if self._export_worker is not None and event.run == self._export_run and not self._cancelled.is_set():
+            self._SetWaveStatus(f"Exporting {event.completed:,}/{event.total:,} bars")
+
+    def on_worker_state_changed(self, event: Worker.StateChanged) -> None:
+        """Apply current preview results and report completed staged exports."""
+
+        if event.state not in (WorkerState.SUCCESS, WorkerState.ERROR, WorkerState.CANCELLED):
+            return
+
+        worker = event.worker
+
+        if worker is self._preview_worker:
+            revision = self._requested_revision
+            pending = self._pending_preview
+            self._preview_worker = None
+            self._requested_revision = None
+            self._pending_preview = None
+            current = self._draft.Revision()
+
+            if pending is not None and pending[0] == current:
+                self._StartWavePreview(*pending)
+
+            elif revision == current:
+                if event.state == WorkerState.SUCCESS:
+                    self._preview = worker.result
+                    self._preview_revision = revision
+                    self._DrawPreview()
+
+                if self._export_worker is None and self._pending_confirmation is None:
+                    status = "Preview ready" if event.state == WorkerState.SUCCESS else f"Preview failed: {worker.error}"
+                    self._SetWaveStatus(status)
+
+        elif worker is self._export_worker:
+            self._export_worker = None
+
+            if event.state == WorkerState.SUCCESS:
+                self._SetWaveStatus(f"Saved {worker.result}")
+
+            elif event.state == WorkerState.CANCELLED or isinstance(worker.error, Cancelled):
+                self._SetWaveStatus("Export cancelled")
+
+            else:
+                self._SetWaveStatus(f"Export failed: {worker.error}")
+
+            if self._quit_requested:
+                self.exit()
+
+    def action_cancel_or_quit(self) -> None:
+        """Cancel an active or pending export before treating Esc as quit."""
+
+        if self._export_worker is not None:
+            self._cancelled.set()
+            self._SetWaveStatus("Cancelling export…")
+
+        elif self._pending_confirmation is not None:
+            self._pending_confirmation = None
+            self._SetWaveStatus("Long run cancelled")
+
+        else:
+            self.exit()
+
+    def action_request_quit(self) -> None:
+        """Wait for a running export to clean up its staging files before quitting."""
+
+        if self._export_worker is None:
+            self.exit()
+
+        else:
+            self._quit_requested = True
+            self.action_cancel_or_quit()
 
     def _ApplyLayout(self) -> None:
         """Set geometry before measuring the text chart after layout settles."""
@@ -1087,7 +1260,7 @@ class WaveLayoutTrial(App[None]):
         preview = self.query_one("#trial-preview", Static)
 
         if self._preview is None:
-            preview.update("F2 runs the 2.3 demo preview")
+            preview.update("F2 previews this scenario")
 
             return
 
@@ -1096,4 +1269,4 @@ class WaveLayoutTrial(App[None]):
         summary = (f"O {data.open.iat[0]:.2f}  C {data.close.iat[-1]:.2f}  "
                    f"L {data.low.min():.2f}  H {data.high.max():.2f}")
         chart = DrawCandles(data, content.width, max(2, content.height - 4))
-        preview.update(f"2.3 demo OHLCV · {count} of {total}\n{summary}\n{chart}")
+        preview.update(f"Scenario OHLCV · {count} of {total}\n{summary}\n{chart}")

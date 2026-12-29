@@ -1,6 +1,7 @@
 """Adapt immutable scenario snapshots and canonical outputs to the terminal session."""
 
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass, replace
 import json
 from math import ceil
@@ -20,6 +21,7 @@ from pricegenerator.io import WriteCSV
 from pricegenerator.rendering.api import Chart
 from pricegenerator.scenario import CreateManifest
 from pricegenerator.scenarios import ScenarioSpec
+from pricegenerator.scenarios.plan import ScenarioPlan
 
 
 PREVIEW_CANDLES = 48
@@ -36,11 +38,11 @@ class Cancelled(Exception):
 class Export:
     """Capture the settings and paths before starting a worker."""
 
-    config: GenerationConfig
+    config: GenerationConfig | ScenarioPlan
     destinations: tuple[Path, ...]
 
 
-def PrepareExport(config: GenerationConfig, prefix: str, *, html: bool = False) -> Export:
+def PrepareExport(config: GenerationConfig | ScenarioPlan, prefix: str, *, html: bool = False) -> Export:
     """Check the requested destinations without modifying the filesystem."""
 
     if not prefix.strip() or prefix.endswith(("/", "\\")):
@@ -171,8 +173,21 @@ def RunExport(job: Export, cancelled: Event, progress: Callable[[int, int], None
         export_scenario = getattr(streaming, "ExportScenario", None)
 
         if len(sources) == 1:
-            data = Generate(config)
-            CheckProgress(len(data), config.horizon)
+            if isinstance(config, ScenarioPlan):
+                frames = []
+                completed = 0
+
+                for chunk in streaming.GenerateChunks(config, chunk_size=CHUNK_SIZE):
+                    frames.append(chunk)
+                    completed += len(chunk)
+                    CheckProgress(completed, config.horizon)
+
+                data = pd.concat(frames, ignore_index=True)
+
+            else:
+                data = Generate(config)
+                CheckProgress(len(data), config.horizon)
+
             Chart(data, sources[0], view=False)
 
         else:
@@ -180,6 +195,9 @@ def RunExport(job: Export, cancelled: Event, progress: Callable[[int, int], None
                 manifest = export_scenario(config, sources[0], chunk_size=CHUNK_SIZE, progress=CheckProgress)
 
             else:
+                if isinstance(config, ScenarioPlan):
+                    raise RuntimeError("Wave exports require the streaming scenario API")
+
                 # Allow ordinary scenarios in a standalone prototype checkout before #208.
                 if config.horizon >= LONG_RUN:
                     raise RuntimeError("Long exports require the streaming scenario API")
@@ -199,8 +217,14 @@ def RunExport(job: Export, cancelled: Event, progress: Callable[[int, int], None
     return ", ".join(destination.name for destination in job.destinations)
 
 
-def MakePreview(config: GenerationConfig) -> pd.DataFrame:
-    """Generate only the leading candles, even if the draft describes a huge run."""
+def MakePreview(config: GenerationConfig | ScenarioPlan) -> pd.DataFrame:
+    """Consume only the first candles and retain the complete wave execution plan."""
+
+    if isinstance(config, ScenarioPlan):
+        chunks = streaming.GenerateChunks(config, chunk_size=min(config.horizon, PREVIEW_CANDLES))
+
+        with closing(chunks):
+            return next(chunks)
 
     return Generate(replace(config, horizon=min(config.horizon, PREVIEW_CANDLES)))
 
