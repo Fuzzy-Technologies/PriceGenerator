@@ -1,0 +1,311 @@
+{
+  "deferred": {
+    "research.realism": "Model calibration, holdout realism claims and research-only metrics remain in the dedicated evidence suite (ADR-0005).",
+    "workbench.native": "Physical terminals and timed keyboard sessions belong to #270 and #339."
+  },
+  "cases": [
+    {
+      "id": "cli.scenario",
+      "interface": "cli",
+      "profile": "base",
+      "actions": ["generate", "replay", "validate"],
+      "inputs": "Default engine, seed 0, seven hourly candles and a saved manifest.",
+      "expected": "Validation reports seven rows, replay retains the same CSV bytes, and generated volume uses integer spelling.",
+      "nodes": [
+        "tests/test_cli_v2.py::test_GenerateReplayAndValidateRealCSV"
+      ]
+    },
+    {
+      "id": "cli.config-override",
+      "interface": "cli",
+      "profile": "base",
+      "actions": ["generate"],
+      "inputs": "Ten-candle JSON with seed 99, flags for one candle and a +03:00 start.",
+      "expected": "One candle at midnight UTC proves flag precedence and timezone normalization.",
+      "nodes": [
+        "tests/test_cli_v2.py::test_ConfigFileAndExplicitOverrides"
+      ]
+    },
+    {
+      "id": "cli.extended-models",
+      "interface": "cli",
+      "profile": "base",
+      "actions": ["generate", "replay"],
+      "inputs": "Scripted and bootstrap JSON, local reference CSV for bootstrap, uneven chunk sizes.",
+      "expected": "Manifest identifies its model and replay preserves canonical CSV across partitions.",
+      "nodes": [
+        "tests/test_streamed_scenarios.py::test_ExtendedModelsGenerateAndReplayViaCLI[bootstrap_v1]",
+        "tests/test_streamed_scenarios.py::test_ExtendedModelsGenerateAndReplayViaCLI[scripted_v1]"
+      ]
+    },
+    {
+      "id": "cli.analyze-chart",
+      "interface": "cli",
+      "profile": "base",
+      "actions": ["analyze", "chart"],
+      "inputs": "Two hourly candles with closes 100 and 75 in a CSV path containing spaces and Unicode.",
+      "expected": "JSON reports two candles and 25% maximum drawdown. Offline HTML keeps both timestamped candles and its embedded runtime.",
+      "nodes": [
+        "tests/test_acceptance_cli.py::test_AnalysisAndOfflineChartFromCSV"
+      ]
+    },
+    {
+      "id": "cli.compare",
+      "interface": "cli",
+      "profile": "base",
+      "actions": ["compare"],
+      "inputs": "Independent seven- and five-candle files, with zero synthetic volume and declared tolerances.",
+      "expected": "Both row counts and fingerprints survive. Zero volume fails the exact tolerance and undefined correlation retains a reason.",
+      "nodes": [
+        "tests/test_cli_v2.py::test_CompareCLIReportsIndependentDecisionsAndFingerprints"
+      ]
+    },
+    {
+      "id": "cli.ensemble",
+      "interface": "cli",
+      "profile": "base",
+      "actions": ["monte-carlo", "replay-ensemble"],
+      "inputs": "Seven 16-candle paths, seed 42, then replay with two workers.",
+      "expected": "JSON reports are byte-identical. SVG labels identify path zero and the 5th, 50th and 95th percentiles.",
+      "nodes": [
+        "tests/test_cli_v2.py::test_EnsembleCLIExportsReportManifestAndRealPathChart"
+      ]
+    },
+    {
+      "id": "cli.missing-export",
+      "interface": "cli",
+      "profile": "core",
+      "actions": ["missing-raster-extra"],
+      "inputs": "A valid two-candle CSV, PNG export and an environment with no optional runtime modules.",
+      "expected": "Status 2 identifies pricegenerator[export]. No output remains, then offline SVG export succeeds.",
+      "positive": false,
+      "nodes": [
+        "tests/test_acceptance_cli.py::test_CoreInstallExplainsMissingRasterExtra"
+      ]
+    },
+    {
+      "id": "cli.fuzzy-chart",
+      "interface": "cli",
+      "profile": "fuzzy",
+      "actions": ["chart"],
+      "inputs": "Sixty constant-range and constant-volume candles with the real fuzzy extra.",
+      "expected": "The offline chart contains terminal Stress [0.25, 1, 1] and neutral Bulls/Bears [0, 0, 0].",
+      "nodes": [
+        "tests/test_market_stress.py::test_StandardCLIEnablesStressWithoutAnalysisFlag"
+      ]
+    },
+    {
+      "id": "python.generate",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["GenerationConfig", "Generate"],
+      "inputs": "Seed -7, 300 candles, 17-second timeframe and +05:30 start.",
+      "expected": "UTC nanosecond timestamps, exact 17-second cadence, continuous opens and bounded whole volume.",
+      "nodes": [
+        "tests/test_generation_v2.py::test_GenerationCanonicalStructureAndContinuity"
+      ]
+    },
+    {
+      "id": "python.csv",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["ValidateOHLCV", "ReadCSV", "WriteCSV"],
+      "inputs": "Four nanosecond-spaced rows, a non-UTC timezone, signed zero, subnormal and largest finite floats.",
+      "expected": "CSV normalizes to UTC and reading it preserves each timestamp and numeric bit.",
+      "nodes": [
+        "tests/test_ohlcv_io.py::test_RoundTripRetainsEveryFloatBitAndNanosecond"
+      ]
+    },
+    {
+      "id": "python.replay",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["CreateManifest", "Replay", "Fingerprint"],
+      "inputs": "Seed zero and 31 candles for each engine, with a released 30-candle regime-v3 reference.",
+      "expected": "Each manifest preserves its engine and draw scheme. Replay and chunk partitions match that engine's original output exactly. The reference keeps its fixed digest.",
+      "nodes": [
+        "tests/test_rng_engines.py::test_EngineGenerationAndExactReplay[python-python.random.Random/MT19937-regime-python-interleaved-v1]",
+        "tests/test_rng_engines.py::test_EngineGenerationAndExactReplay[pcg64-numpy.PCG64-regime-pcg64-split-streams-v1]",
+        "tests/test_generation_v2.py::test_SeedZeroReplayAndNoninterference[regime_v3-026aa4e6b67366e53e66c93fcc608d0fb2a67936527a641cddfab568ad70b478]"
+      ]
+    },
+    {
+      "id": "python.extended-models",
+      "interface": "python",
+      "profile": "base",
+      "actions": [
+        "extended_models.BootstrapConfig", "extended_models.Bootstrap", "extended_models.CreateBootstrapManifest", "extended_models.ReplayBootstrap",
+        "extended_models.ScriptedConfig", "extended_models.ScriptStep", "extended_models.Scripted",
+        "extended_models.CreateScriptedManifest", "extended_models.ReplayScripted"
+      ],
+      "inputs": "Seed zero and length-three bootstrap blocks from distinct local observations, plus a six-bar scripted path with a one-time gap and two drift/volume changes.",
+      "expected": "Bootstrap volume and candle body come from the same sampled row, with hourly cadence. Scripted opens, closes and activity follow the hand-calculated path. Each JSON manifest replays its own values.",
+      "nodes": [
+        "tests/test_research_models.py::test_BootstrapJointGeometryReplayAndIsolation",
+        "tests/test_research_models.py::test_ScriptedStepShockRegimeSemanticsAndReplay"
+      ]
+    },
+    {
+      "id": "python.stream",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["GenerateChunks", "WriteCSVChunks", "ExportScenario", "ReplayToCSV"],
+      "inputs": "27 candles in chunks of four and 23 candles across chunks of seven and nine.",
+      "expected": "One CSV header, exact numeric round trip and full/replayed byte parity including the final partial chunk.",
+      "nodes": [
+        "tests/test_streaming.py::test_AtomicChunkCSVMatchesCompleteGeneration",
+        "tests/test_streamed_scenarios.py::test_AllStreamedModelsMatchFullCSVManifestAndProgress[regime_v3]"
+      ]
+    },
+    {
+      "id": "python.analysis",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["Analyze"],
+      "inputs": "Known closes 100, 110, 88, 132 and 99 on an hourly fixture.",
+      "expected": "Returns of +10%, -20%, +50% and -25%, with maximum drawdown of 25% and undefined constant-range correlation.",
+      "nodes": [
+        "tests/test_analysis.py::test_ReturnDrawdownAndCouplingHandVector"
+      ]
+    },
+    {
+      "id": "python.indicators",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["Indicators"],
+      "inputs": "240 hourly candles with increasing prices.",
+      "expected": "17 aligned indicator series retain null warm-up values and reasons. Inputs and ambient RNG are preserved.",
+      "nodes": [
+        "tests/test_indicators.py::test_ReportsDoNotMutateFramesOrRng"
+      ]
+    },
+    {
+      "id": "python.compare",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["Compare"],
+      "inputs": "Identical ten-candle data and explicit volume and correlation tolerances.",
+      "expected": "Equal volume passes exact tolerance and undefined correlation never receives a decision.",
+      "nodes": [
+        "tests/test_calibration_evaluation.py::test_ComparisonTolerancesUndefinedMetricsAndNoImplicitAcceptance"
+      ]
+    },
+    {
+      "id": "python.ensemble",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["RunEnsemble", "CreateEnsembleManifest", "ReplayEnsemble"],
+      "inputs": "Small deterministic paths and replay with two workers.",
+      "expected": "Pointwise quantiles match inclusive standard-library quantiles. Replay preserves the exact output fingerprint.",
+      "nodes": [
+        "tests/test_monte_carlo.py::test_EnsembleMatchesSeparatelyGeneratedPaths",
+        "tests/test_monte_carlo.py::test_ParallelReplayMatchesExactSerialReport"
+      ]
+    },
+    {
+      "id": "python.chart",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["Chart", "DisplayChart"],
+      "inputs": "Small validated chart spec exported to HTML/SVG with browser viewing disabled and passed to a recorded notebook display host.",
+      "expected": "Requested files exist with no browser launch. Notebook HTML isolates the DOM and requests a reusable display handle.",
+      "nodes": [
+        "tests/test_chart_api.py::test_ViewFalseNeverCallsBrowser[html]",
+        "tests/test_chart_api.py::test_ViewFalseNeverCallsBrowser[svg]",
+        "tests/test_chart_migration.py::test_NotebookViewsAreIsolatedAndDisplayIsExplicit"
+      ]
+    },
+    {
+      "id": "python.raster",
+      "interface": "python",
+      "profile": "export",
+      "actions": ["PNG", "JPEG"],
+      "inputs": "Dark and light chart themes rendered by the installed raster dependencies.",
+      "expected": "Real PNG and JPEG decode to the SVG dimensions and produce the intended backgrounds.",
+      "nodes": [
+        "tests/test_chart_exports.py::test_RealPNGAndJPEGDecodeToSVGDimensionsAndBackground[dark]",
+        "tests/test_chart_exports.py::test_RealPNGAndJPEGDecodeToSVGDimensionsAndBackground[light]"
+      ]
+    },
+    {
+      "id": "workbench.keyboard",
+      "interface": "workbench",
+      "profile": "terminal",
+      "actions": ["f1:help", "f2:preview", "f3:save", "f4:html", "ctrl+q:request_quit", "focus", "resize", "engine"],
+      "inputs": "Keyboard edits for both engines and both regime models, plus 80×24 and 120×32.",
+      "expected": "Focus survives help and resize. A stale preview refreshes to the first 48 candles and saved CSV, replay and offline HTML agree with the CLI.",
+      "nodes": [
+        "tests/test_workbench.py::test_KeyboardResizeExportAndReplay[regime_v2-python]",
+        "tests/test_workbench.py::test_KeyboardResizeExportAndReplay[regime_v2-pcg64]",
+        "tests/test_workbench.py::test_KeyboardResizeExportAndReplay[regime_v3-python]",
+        "tests/test_workbench.py::test_KeyboardResizeExportAndReplay[regime_v3-pcg64]"
+      ]
+    },
+    {
+      "id": "workbench.preset",
+      "interface": "workbench",
+      "profile": "terminal",
+      "actions": ["f5:save_preset", "f6:open_preset"],
+      "inputs": "An edited seed, a fully populated preset, an existing destination and invalid JSON configuration.",
+      "expected": "Refused actions preserve the previous draft and file. Restored preset produces the same files as CLI generation.",
+      "nodes": [
+        "tests/test_workbench.py::test_KeyboardPresetRoundTrip"
+      ]
+    },
+    {
+      "id": "workbench.cancel",
+      "interface": "workbench",
+      "profile": "terminal",
+      "actions": ["escape:cancel_export", "confirm"],
+      "inputs": "100,000 candles with a controlled worker reporting two chunk boundaries.",
+      "expected": "Confirmation precedes work, an engine change invalidates confirmation, Escape cancels and staging leaves no files.",
+      "nodes": [
+        "tests/test_workbench.py::test_LongWarningProgressAndCancel"
+      ]
+    },
+    {
+      "id": "workbench.text-preview",
+      "interface": "workbench",
+      "profile": "terminal",
+      "actions": ["text-fallback"],
+      "inputs": "PNG requested under NO_COLOR, with a resize round trip.",
+      "expected": "Fallback explains why graphics are disabled and retains the last text plot row and legend.",
+      "nodes": [
+        "tests/test_workbench.py::test_PNGPreviewFallback"
+      ]
+    },
+    {
+      "id": "workbench.png-preview",
+      "interface": "workbench",
+      "profile": "terminal-png",
+      "actions": ["png-preview"],
+      "inputs": "Real rasterizer and Textual Sixel widget with controlled terminal capability.",
+      "expected": "The edited seed changes pixels, resize widens the widget and a failed refresh replaces stale imagery with text.",
+      "nodes": [
+        "tests/test_workbench.py::test_PNGPreviewWidget"
+      ]
+    },
+    {
+      "id": "contract.cli-python",
+      "interface": "contract",
+      "profile": "base",
+      "actions": ["parser inventory", "public Python exports"],
+      "inputs": "Actual CLI argparse command tree and package root exports.",
+      "expected": "Reviewed command paths and argument signatures match, with a positive case for every command and public Python capability.",
+      "nodes": [
+        "tests/test_acceptance_inventory.py::test_LiveCLIAndPythonInterfacesMatchInventory"
+      ]
+    },
+    {
+      "id": "contract.workbench",
+      "interface": "contract",
+      "profile": "terminal",
+      "actions": ["Workbench keyboard bindings"],
+      "inputs": "Actual Textual Workbench binding table.",
+      "expected": "Every published binding has an executable keyboard case.",
+      "nodes": [
+        "tests/test_acceptance_inventory.py::test_WorkbenchBindingsMatchInventory"
+      ]
+    }
+  ]
+}
