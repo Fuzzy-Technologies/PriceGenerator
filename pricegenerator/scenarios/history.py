@@ -2,6 +2,7 @@
 
 import csv
 from dataclasses import dataclass, field
+from datetime import timedelta
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
@@ -13,7 +14,7 @@ import pandas as pd
 from pricegenerator.io import NUMBER_PATTERN
 from pricegenerator.market_data import OHLCV_COLUMNS, OHLCVError, ValidateOHLCV
 from pricegenerator.scenarios.clock import CalendarFingerprint, ClockSpec, ScenarioClock
-from pricegenerator.scenarios.spec import RegularClockSpec, SessionClockSpec, _Finite
+from pricegenerator.scenarios.spec import RegularClockSpec, SessionClockSpec, _Finite, _UTC_STOP
 
 
 _PRICE_COLUMNS = OHLCV_COLUMNS[:-1]
@@ -226,12 +227,30 @@ def _ResolveClock(timestamps: pd.DatetimeIndex, clock: ClockSpec | None) -> Cloc
         except ValueError as error:
             raise OHLCVError(f"CSV rows 2 and 3 cannot establish a supported regular clock: {error}") from error
 
-    capacity = clock.BarCapacity() if isinstance(clock, SessionClockSpec) else length
+    if isinstance(clock, RegularClockSpec):
+        step = timedelta(seconds=clock.timeframe_seconds)
+        available = (_UTC_STOP - clock.start - timedelta(microseconds=1)) // step + 1
+        capacity = min(length, available)
+
+    elif isinstance(clock, SessionClockSpec):
+        capacity = clock.BarCapacity()
+
+    else:
+        raise TypeError("expected a regular or session clock specification")
+
     calendar = ScenarioClock(clock, capacity)
-    calendar.CheckTimestamps(timestamps)
+
+    try:
+        calendar.CheckTimestamps(timestamps[:capacity])
+
+    except OHLCVError as error:
+        raise OHLCVError(f"data {error}") from error
+
+    if length > capacity:
+        raise OHLCVError(f"unexpected data row {capacity + 1}: {timestamps[capacity]} exceeds the declared calendar")
 
     if length < capacity:
-        raise OHLCVError(f"missing row {length + 1}, expected {calendar.Instant(length).isoformat()}")
+        raise OHLCVError(f"missing data row {length + 1}, expected {calendar.Instant(length).isoformat()}")
 
     return clock
 

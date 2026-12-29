@@ -77,12 +77,12 @@ def test_ExplicitSessionsPermitClosureAndRejectMissingScheduledRows(tmp_path):
 
     missing = WriteReference(tmp_path / "missing.csv", rows[0], rows[2])
 
-    with pytest.raises(OHLCVError, match=r"row 2 expected 2025-03-07T15:00"):
+    with pytest.raises(OHLCVError, match=r"data row 2 expected 2025-03-07T15:00"):
         draft = ReadReference(missing, description=description, clock=calendar)
 
     assert draft.Frame()["volume"].tolist() == [0, 0, 0], "A rejected replacement changed the draft."
 
-    with pytest.raises(OHLCVError, match=r"missing row 3, expected 2025-03-11T13:30"):
+    with pytest.raises(OHLCVError, match=r"missing data row 3, expected 2025-03-11T13:30"):
         ReadReference(WriteReference(missing, *rows[:2]), description=description, clock=calendar)
 
 
@@ -109,7 +109,7 @@ def test_AutoClockRejectsAGapAndOneObservationRequiresAnExplicitClock(tmp_path):
     path = tmp_path / "gap.csv"
     fourth = THIRD.replace("02:00:00Z", "03:00:00Z")
 
-    with pytest.raises(OHLCVError, match=r"row 3 expected 2026-01-01T02:00"):
+    with pytest.raises(OHLCVError, match=r"data row 3 expected 2026-01-01T02:00"):
         ReadReference(WriteReference(path, FIRST, SECOND, fourth))
 
     WriteReference(path, FIRST)
@@ -119,6 +119,19 @@ def test_AutoClockRejectsAGapAndOneObservationRequiresAnExplicitClock(tmp_path):
 
     clock = RegularClockSpec(pd.Timestamp("2026-01-01T00:00:00Z"), timeframe_seconds=3600)
     assert len(ReadReference(path, clock=clock).Frame()) == 1, "An explicitly described single candle is valid."
+
+
+def test_RegularClockCapacityIdentifiesTheFirstOutOfRangeDataRow(tmp_path):
+    """Report the observation, even if its parsed time is still valid for pandas."""
+
+    start = pd.Timestamp("2261-12-31T23:59:00Z")
+    clock = RegularClockSpec(start, timeframe_seconds=60)
+    path = WriteReference(
+        tmp_path / "clock-limit.csv", "2261-12-31T23:59:00Z,10,12,8,11,0", "2262-01-01T00:00:00Z,11,13,10,12,1",
+    )
+
+    with pytest.raises(OHLCVError, match=r"unexpected data row 2: 2262-01-01 00:00:00"):
+        ReadReference(path, clock=clock)
 
 
 @pytest.mark.parametrize("convention", [
