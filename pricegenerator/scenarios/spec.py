@@ -162,7 +162,7 @@ class SessionClockSpec:
         _Integer(self.timeframe_seconds, "timeframe_seconds", 1, _MAX_TIMEFRAME_SECONDS)
 
         if not isinstance(self.windows, tuple) or not self.windows or any(
-            not isinstance(window, SessionWindow) for window in self.windows
+            type(window) is not SessionWindow for window in self.windows
         ):
             raise ValueError("session clock needs a nonempty tuple of SessionWindow values")
 
@@ -319,7 +319,7 @@ class ScenarioSpec:
             raise ValueError("seed must be an integer")
 
         if not isinstance(self.phases, tuple) or not self.phases or any(
-            not isinstance(phase, PhaseSpec) for phase in self.phases
+            type(phase) is not PhaseSpec for phase in self.phases
         ):
             raise ValueError("scenario needs a nonempty tuple of PhaseSpec values")
 
@@ -342,14 +342,14 @@ class ScenarioSpec:
         if price <= 0:
             raise ValueError("initial_price must be positive")
 
-        if isinstance(self.clock, RegularClockSpec):
+        if type(self.clock) is RegularClockSpec:
             step = timedelta(seconds=self.clock.timeframe_seconds)
             capacity = (_UTC_STOP - self.clock.start - timedelta(microseconds=1)) // step + 1
 
             if horizon > capacity:
                 raise ValueError("scenario timestamps would exceed the supported UTC range")
 
-        elif isinstance(self.clock, SessionClockSpec):
+        elif type(self.clock) is SessionClockSpec:
             if horizon > self.clock.BarCapacity():
                 raise ValueError("scenario horizon exceeds the session clock's bar capacity")
 
@@ -415,7 +415,7 @@ class ScenarioSpec:
     def _ValidateEvents(self, horizon: int, mode_is_target: bool) -> None:
         """Reject events incompatible with the phase mode or with other events."""
 
-        if not isinstance(self.events, tuple) or any(not isinstance(event, EventSpec) for event in self.events):
+        if not isinstance(self.events, tuple) or any(type(event) is not EventSpec for event in self.events):
             raise ValueError("scenario events must be a tuple of EventSpec values")
 
         if mode_is_target and self.events:

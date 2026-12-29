@@ -1,7 +1,7 @@
 """Verify scenario normalization, immutable plans and strict run provenance."""
 
 from copy import deepcopy
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, dataclass, replace
 from datetime import datetime, timedelta, timezone
 import json
 
@@ -106,6 +106,59 @@ def test_SpecificationAndPlanAreDetachedFromEditableInputs():
         CompileScenario(payload)
 
 
+def test_ScenarioRejectsNestedRecordsWithUnrecognizedDataclassFields():
+    """Keep every accepted in-memory record compatible with its wire schema."""
+
+    @dataclass(frozen=True, slots=True)
+    class ExtendedPhase(PhaseSpec):
+        """Add a field outside the phase schema."""
+
+        extra: bool = True
+
+    @dataclass(frozen=True, slots=True)
+    class ExtendedEvent(EventSpec):
+        """Add a field outside the event schema."""
+
+        extra: bool = True
+
+    @dataclass(frozen=True, slots=True)
+    class ExtendedRegularClock(RegularClockSpec):
+        """Add a field outside the regular clock schema."""
+
+        extra: bool = True
+
+    @dataclass(frozen=True, slots=True)
+    class ExtendedSessionClock(SessionClockSpec):
+        """Add a field outside the session clock schema."""
+
+        extra: bool = True
+
+    @dataclass(frozen=True, slots=True)
+    class ExtendedWindow(SessionWindow):
+        """Add a field outside the session window schema."""
+
+        extra: bool = True
+
+    phases = (PhaseSpec(1, drift_log_return_per_bar=0),)
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    end = start + timedelta(hours=1)
+
+    with pytest.raises(ValueError, match="tuple of PhaseSpec"):
+        ScenarioSpec((ExtendedPhase(1, drift_log_return_per_bar=0),))
+
+    with pytest.raises(ValueError, match="tuple of EventSpec"):
+        ScenarioSpec(phases, events=(ExtendedEvent("opening_gap", 0, 0),))
+
+    with pytest.raises(ValueError, match="clock must be"):
+        ScenarioSpec(phases, clock=ExtendedRegularClock())
+
+    with pytest.raises(ValueError, match="clock must be"):
+        ScenarioSpec(phases, clock=ExtendedSessionClock((SessionWindow(start, end),)))
+
+    with pytest.raises(ValueError, match="tuple of SessionWindow"):
+        SessionClockSpec((ExtendedWindow(start, end),))
+
+
 @pytest.mark.parametrize(("overrides", "message"), [
     ({"kind": None}, "kind or version"),
     ({"version": True}, "kind or version"),
@@ -186,6 +239,17 @@ def test_RunManifestSupportsExactAndPortablePlanValidation():
 
     with pytest.raises(TypeError, match="requires a ScenarioPlan"):
         CreatePlanManifest(spec, digest)
+
+
+@pytest.mark.parametrize("override", [None, 0, 1, ""])
+def test_RunManifestRequiresAnExplicitBooleanEnvironmentOverride(override):
+    """Prevent a false-like nonboolean from bypassing exact runtime identity."""
+
+    manifest = CreatePlanManifest(CompileScenario(ScenarioSpec.FromDict(_TargetPayload())), "a" * 64)
+    manifest["environment"]["platform"] = "other"
+
+    with pytest.raises(TypeError, match="strict_environment must be a bool"):
+        PlanFromManifest(manifest, strict_environment=override)
 
 
 @pytest.mark.parametrize(("path", "value", "message"), [

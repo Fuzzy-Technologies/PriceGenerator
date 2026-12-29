@@ -40,6 +40,9 @@ def PlanFromManifest(manifest: Mapping[str, Any], *, strict_environment: bool = 
     output fingerprint. The environment override only relaxes runtime equality.
     """
 
+    if type(strict_environment) is not bool:
+        raise TypeError("strict_environment must be a bool")
+
     if not isinstance(manifest, Mapping) or set(manifest) != _MANIFEST_FIELDS:
         raise ValueError("scenario run manifest fields must match the complete schema")
 
