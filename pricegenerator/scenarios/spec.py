@@ -1,10 +1,12 @@
 """Describe and validate versioned scenario inputs without generating bars."""
 
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from itertools import accumulate, pairwise
 import math
-from typing import Literal
+import re
+from typing import Any, Literal
 
 
 _DEFAULT_START = datetime(2000, 1, 1, tzinfo=timezone.utc)
@@ -12,6 +14,10 @@ _UTC_MIN = datetime(1678, 1, 1, tzinfo=timezone.utc)
 _UTC_STOP = datetime(2262, 1, 1, tzinfo=timezone.utc)
 _MAX_BAR_COUNT = 2 ** 63 - 1
 _MAX_TIMEFRAME_SECONDS = 9_223_372_036
+_ISO_INSTANT = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?"
+    r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
+)
 
 
 def _Integer(value: int, name: str, minimum: int, maximum: int = _MAX_BAR_COUNT) -> None:
@@ -26,7 +32,7 @@ def _Finite(value: float, name: str) -> float:
 
     try:
         if not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value):
-            return float(value)
+            return 0.0 if value == 0 else float(value)
 
     except OverflowError as error:
         raise ValueError(f"{name} must be a finite real number") from error
@@ -58,6 +64,48 @@ def _UTCInstant(value: datetime, name: str) -> datetime:
 
     # Native datetime arithmetic permits spans beyond a signed nanosecond duration.
     return datetime.combine(instant.date(), instant.time(), timezone.utc)
+
+
+def _ConfigFields(value: object, name: str, *, required: set[str], optional: set[str]) -> dict[str, Any]:
+    """Read an object without accepting ignored or implicit identity fields."""
+
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{name} must be an object")
+
+    keys = set(value)
+
+    if required - keys:
+        raise ValueError(f"{name} is missing required fields: {sorted(required - keys)}")
+
+    if keys - required - optional:
+        raise ValueError(f"{name} contains unsupported fields: {sorted(map(repr, keys - required - optional))}")
+
+    return dict(value)
+
+
+def _ConfigSequence(value: object, name: str) -> list | tuple:
+    """Read an ordered array of scenario values."""
+
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(f"{name} must be an array")
+
+    return value
+
+
+def _ConfigInstant(value: datetime | str, name: str) -> datetime:
+    """Read an aware Python instant or an ISO timestamp with an explicit offset."""
+
+    if isinstance(value, datetime):
+        return value
+
+    if not isinstance(value, str) or _ISO_INSTANT.fullmatch(value) is None:
+        raise ValueError(f"{name} must be an ISO timezone-aware datetime with at most microsecond precision")
+
+    try:
+        return datetime.fromisoformat(value)
+
+    except ValueError as error:
+        raise ValueError(f"{name} is not a valid ISO datetime") from error
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +162,7 @@ class SessionClockSpec:
         _Integer(self.timeframe_seconds, "timeframe_seconds", 1, _MAX_TIMEFRAME_SECONDS)
 
         if not isinstance(self.windows, tuple) or not self.windows or any(
-            not isinstance(window, SessionWindow) for window in self.windows
+            type(window) is not SessionWindow for window in self.windows
         ):
             raise ValueError("session clock needs a nonempty tuple of SessionWindow values")
 
@@ -133,6 +181,38 @@ class SessionClockSpec:
         duration = timedelta(seconds=self.timeframe_seconds)
 
         return sum((window.end - window.start) // duration for window in self.windows)
+
+
+def _ClockFromDict(value: object) -> RegularClockSpec | SessionClockSpec:
+    """Read a tagged clock with explicit boundaries where required."""
+
+    if not isinstance(value, Mapping):
+        raise ValueError("clock must be an object")
+
+    match value.get("kind"):
+        case "regular":
+            values = _ConfigFields(value, "regular clock", required={"kind"}, optional={"start", "timeframe_seconds"})
+            values.pop("kind")
+
+            if "start" in values:
+                values["start"] = _ConfigInstant(values["start"], "clock.start")
+
+            return RegularClockSpec(**values)
+        case "session":
+            values = _ConfigFields(value, "session clock", required={"kind", "windows"}, optional={"timeframe_seconds"})
+            values.pop("kind")
+            windows = []
+
+            for entry in _ConfigSequence(values["windows"], "clock.windows"):
+                window = _ConfigFields(entry, "session window", required={"start", "end"}, optional=set())
+                windows.append(SessionWindow(_ConfigInstant(window["start"], "session.start"),
+                                             _ConfigInstant(window["end"], "session.end")))
+
+            values["windows"] = tuple(windows)
+
+            return SessionClockSpec(**values)
+        case _:
+            raise ValueError("clock kind must be 'regular' or 'session'")
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,7 +319,7 @@ class ScenarioSpec:
             raise ValueError("seed must be an integer")
 
         if not isinstance(self.phases, tuple) or not self.phases or any(
-            not isinstance(phase, PhaseSpec) for phase in self.phases
+            type(phase) is not PhaseSpec for phase in self.phases
         ):
             raise ValueError("scenario needs a nonempty tuple of PhaseSpec values")
 
@@ -262,14 +342,14 @@ class ScenarioSpec:
         if price <= 0:
             raise ValueError("initial_price must be positive")
 
-        if isinstance(self.clock, RegularClockSpec):
+        if type(self.clock) is RegularClockSpec:
             step = timedelta(seconds=self.clock.timeframe_seconds)
             capacity = (_UTC_STOP - self.clock.start - timedelta(microseconds=1)) // step + 1
 
             if horizon > capacity:
                 raise ValueError("scenario timestamps would exceed the supported UTC range")
 
-        elif isinstance(self.clock, SessionClockSpec):
+        elif type(self.clock) is SessionClockSpec:
             if horizon > self.clock.BarCapacity():
                 raise ValueError("scenario horizon exceeds the session clock's bar capacity")
 
@@ -285,10 +365,57 @@ class ScenarioSpec:
 
         return tuple(pairwise(accumulate((phase.bars for phase in self.phases), initial=0)))
 
+    def ToDict(self) -> dict[str, Any]:
+        """Return a detached JSON-compatible scenario configuration."""
+
+        values = asdict(self)
+        values["phases"] = list(values["phases"])
+        values["events"] = list(values["events"])
+        clock = values["clock"]
+
+        if isinstance(self.clock, RegularClockSpec):
+            clock["start"] = self.clock.start.isoformat()
+
+        else:
+            clock["windows"] = [{"start": window.start.isoformat(), "end": window.end.isoformat()}
+                                for window in self.clock.windows]
+
+        return values
+
+    @classmethod
+    def FromDict(cls, configuration: Mapping[str, Any]) -> "ScenarioSpec":
+        """Read a tagged scenario configuration and validate its explicit inputs."""
+
+        values = _ConfigFields(configuration, "scenario", required={"kind", "version", "phases"},
+                               optional={"clock", "seed", "initial_price", "horizon", "events"})
+
+        if values["kind"] != "scenario" or type(values["version"]) is not int or values["version"] != 1:
+            raise ValueError("unsupported scenario kind or version")
+
+        phases = _ConfigSequence(values["phases"], "phases")
+        values["phases"] = tuple(
+            PhaseSpec(**_ConfigFields(phase, f"phase {number}", required={"bars"},
+                                      optional={"target_fraction", "drift_log_return_per_bar"}))
+            for number, phase in enumerate(phases, start=1)
+        )
+
+        if "clock" in values:
+            values["clock"] = _ClockFromDict(values["clock"])
+
+        if "events" in values:
+            events = _ConfigSequence(values["events"], "events")
+            values["events"] = tuple(
+                EventSpec(**_ConfigFields(event, f"event {number}", required={"kind", "start_bar", "value"},
+                                          optional={"bars"}))
+                for number, event in enumerate(events, start=1)
+            )
+
+        return cls(**values)
+
     def _ValidateEvents(self, horizon: int, mode_is_target: bool) -> None:
         """Reject events incompatible with the phase mode or with other events."""
 
-        if not isinstance(self.events, tuple) or any(not isinstance(event, EventSpec) for event in self.events):
+        if not isinstance(self.events, tuple) or any(type(event) is not EventSpec for event in self.events):
             raise ValueError("scenario events must be a tuple of EventSpec values")
 
         if mode_is_target and self.events:
