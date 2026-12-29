@@ -40,3 +40,5 @@ test("Reject invalid windows, unsupported volume and loss of integer precision",
         assert.throws(() => View(altered, 0, 2, 1), RangeError);
     }
 });
+
+require("./test_visible_range.cjs");
