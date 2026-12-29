@@ -19,6 +19,7 @@ from pricegenerator.generation import Generate
 from pricegenerator.io import WriteCSV
 from pricegenerator.rendering.api import Chart
 from pricegenerator.scenario import CreateManifest
+from pricegenerator.scenarios import ScenarioSpec
 
 
 PREVIEW_CANDLES = 48
@@ -97,7 +98,7 @@ def _PresetPath(filename: str | Path) -> Path:
     return Path(filename).expanduser().absolute()
 
 
-def LoadPreset(filename: str | Path) -> GenerationConfig:
+def LoadPreset(filename: str | Path) -> GenerationConfig | ScenarioSpec:
     """Validate a local JSON configuration before it can replace the draft."""
 
     path = _PresetPath(filename)
@@ -115,13 +116,16 @@ def LoadPreset(filename: str | Path) -> GenerationConfig:
         raise ValueError("Configuration JSON must be an object")
 
     try:
+        if "kind" in values:
+            return ScenarioSpec.FromDict(values)
+
         return GenerationConfig.FromDict(values)
 
     except OverflowError as error:
         raise ValueError("Preset values exceed the supported range") from error
 
 
-def SavePreset(config: GenerationConfig, filename: str | Path) -> Path:
+def SavePreset(config: GenerationConfig | ScenarioSpec, filename: str | Path) -> Path:
     """Publish the complete CLI-compatible configuration under a new name only."""
 
     destination = _PresetPath(filename)

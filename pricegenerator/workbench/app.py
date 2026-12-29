@@ -1,5 +1,7 @@
 """Provide the keyboard-first Textual adapter for the offline research session."""
 
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from functools import partial
 import re
@@ -15,6 +17,7 @@ from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.geometry import Size
 from textual.message import Message
+from textual.screen import ModalScreen
 from textual.suggester import SuggestFromList
 from textual.widgets import Input, Label, ListItem, ListView, Rule, Select, Static
 from textual.worker import Worker, WorkerState
@@ -26,6 +29,7 @@ from pricegenerator.workbench.png import ProbeImageWidget, RasterizePreview
 from pricegenerator.workbench.session import (
     LONG_RUN, Cancelled, DrawCandles, Export, LoadPreset, MakePreview, PrepareExport, RunExport, SavePreset,
 )
+from pricegenerator.workbench.waves import WaveDraft
 
 
 _HELP = (
@@ -519,6 +523,9 @@ class Workbench(App[None]):
         try:
             config = LoadPreset(filename)
 
+            if isinstance(config, ScenarioSpec):
+                raise ValueError("Open this wave preset with --wave-layout compact or split")
+
         except (OSError, RuntimeError, ValueError) as error:
             self._ShowStatus(f"Preset blocked: {error}")
 
@@ -672,7 +679,7 @@ class Workbench(App[None]):
             self._ShowStatus("Cancelling export…")
 
 
-class WaveTrialPreview(Static):
+class WaveTrialPreview(Static, can_focus=True):
     """Measure the trial plot after Textual resizes its own pane."""
 
     def on_resize(self) -> None:
@@ -681,19 +688,83 @@ class WaveTrialPreview(Static):
         self.app._DrawPreview()
 
 
+class WaveForm(ModalScreen[str | None]):
+    """Collect a keyboard edit in a dialog before applying it to the draft."""
+
+    BINDINGS = [Binding("escape", "dismiss", "Close", priority=True)]
+    DEFAULT_CSS = """
+    WaveForm { align: center middle; background: #101044 75%; }
+    WaveForm #wave-dialog { width: 72; max-width: 100%; height: auto; padding: 1 2;
+                            border: solid #00f6ff; background: #1c1c1c; }
+    WaveForm #wave-dialog-title { height: auto; color: #00f6ff; }
+    WaveForm Label { height: 1; }
+    WaveForm Input { height: 1; }
+    WaveForm #wave-form-error { height: auto; color: #ffdf87; }
+    """
+
+    def __init__(self, title: str, inputs: tuple[tuple[str, str, str], ...] = (),
+                 submit: Callable[..., str] | None = None) -> None:
+        """Associate labeled fields with a single validation and commit callback."""
+
+        super().__init__()
+        self._title = title
+        self._inputs = inputs
+        self._submit = submit
+
+    def compose(self) -> ComposeResult:
+        """Present all edit fields within the smaller terminal layout."""
+
+        with Vertical(id="wave-dialog"):
+            yield Static(self._title, id="wave-dialog-title", markup=False)
+
+            for name, label, value in self._inputs:
+                yield Label(label, markup=False)
+                yield Input(value, id=name, compact=True)
+
+            keys = "Tab Next field   Enter Apply   Esc Cancel" if len(self._inputs) > 1 else "Enter Apply   Esc Cancel"
+            yield Static(keys if self._inputs else "Esc Close", markup=False)
+            yield Static(id="wave-form-error", markup=False)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Keep the dialog open on invalid input so the user can correct it."""
+
+        event.stop()
+        values = [self.query_one(f"#{name}", Input).value for name, _, _ in self._inputs]
+
+        try:
+            status = self._submit(*values)
+
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
+            self.query_one("#wave-form-error", Static).update(str(error))
+
+        else:
+            self.dismiss(status)
+
+
 class WaveLayoutTrial(App[None]):
-    """Compare two layouts with an immutable wave fixture and a computed prefix."""
+    """Edit one wave scenario with the same controls in both trial layouts."""
 
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [
-        Binding("f2", "preview", "Recompute preview", priority=True),
-        Binding("f7", "change_layout", "Switch layout", priority=True),
-        Binding("escape,ctrl+q", "quit", "Quit", priority=True),
+        Binding("f1", "help", "Keys"),
+        Binding("f2", "preview", "Recompute preview"),
+        Binding("f5", "save_preset", "Save preset"),
+        Binding("f6", "open_preset", "Open preset"),
+        Binding("f7", "change_layout", "Switch layout"),
+        Binding("a", "add_phase", "Add", show=False),
+        Binding("d", "duplicate_phase", "Duplicate", show=False),
+        Binding("p", "paste_phases", "Paste", show=False),
+        Binding("shift+up", "move_phase(-1)", "Move up", show=False),
+        Binding("shift+down", "move_phase(1)", "Move down", show=False),
+        Binding("delete", "remove_phase", "Remove", show=False),
+        Binding("ctrl+z", "undo", "Undo", show=False),
+        Binding("escape", "quit", "Quit"),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
     CSS = """
     Screen { background: #1c1c1c; color: #e4e4e4; padding: 0 1; }
     #trial-title { height: 1; color: #00f6ff; text-style: bold; }
-    #trial-clock, #trial-keys { height: 1; }
+    #trial-clock, #trial-status, #trial-keys { height: 1; }
     #trial-plan { height: 3; }
     #trial-body { height: 1fr; }
     #trial-body.split { layout: horizontal; }
@@ -707,42 +778,48 @@ class WaveLayoutTrial(App[None]):
     #trial-details { height: auto; }
     #trial-preview { width: 1fr; height: 1fr; border: solid #00f6ff; padding: 0 1;
                      text-wrap: nowrap; text-overflow: clip; }
+    #trial-preview:focus { border: solid #ffdf87; }
     #trial-keys { background: #101044; }
     """
     _START = "2026-01-03T05:30:00.123456+05:30"
-    _PHASE_NAMES = ("Up", "Down", "Sideways")
-    _PHASE_SYMBOLS = "UDS"
 
-    def __init__(self, layout: str) -> None:
-        """Set up the trial fixture without changing the generation workbench."""
+    def __init__(self, layout: str, *, spec: ScenarioSpec | None = None) -> None:
+        """Use the selected layout and the supplied preset or standard example."""
 
         super().__init__()
         self._layout = layout
-        self._plan = ScenarioSpec(
+        self._example_clock = RegularClockSpec(datetime.fromisoformat(self._START), 60)
+        initial = spec if spec is not None else ScenarioSpec(
             tuple(PhaseSpec(bars, drift_log_return_per_bar=drift) for bars, drift in (
                 (50, 0.001), (100, -0.001), (150, 0.0),
             )),
             seed=42,
-            clock=RegularClockSpec(datetime.fromisoformat(self._START), 60),
+            clock=self._example_clock,
         )
+        self._draft = WaveDraft(initial, focus="trial-phase-list")
+        self._rendered_revision = self._draft.Revision()
+        self._syncing_list = False
+        self._preset_path = "waves.preset.json"
         self._preview: DataFrame | None = None
 
     def compose(self) -> ComposeResult:
         """Mount the same phase list, detail and preview widgets in both layouts."""
 
         yield Static(id="trial-title", markup=False)
-        yield Static(f"Start {self._START}   60 s/bar   PCG64   Seed {self._plan.seed}", id="trial-clock", markup=False)
+        yield Static(id="trial-clock", markup=False)
         yield Static(id="trial-plan", markup=False)
 
         with Container(id="trial-body"):
             with Vertical(id="trial-phases"):
                 yield Static("Phases", id="trial-phase-title", markup=False)
-                yield ListView(*(ListItem(Label(markup=False)) for _ in self._plan.phases), id="trial-phase-list")
+                spec = self._draft.Snapshot().spec
+                yield ListView(*(ListItem(Label(markup=False)) for _ in spec.phases), id="trial-phase-list")
                 yield Static(id="trial-details", markup=False)
 
             yield WaveTrialPreview(id="trial-preview", markup=False)
 
-        yield Static(" ↑/↓ Select phase   F2 Preview   F7 Switch layout   Esc Quit", id="trial-keys", markup=False)
+        yield Static("Ready", id="trial-status", markup=False)
+        yield Static(" ↑/↓ Select  Enter Edit  A Add  F1 Keys  F5/F6 Preset  F7 Layout", id="trial-keys", markup=False)
 
     def on_mount(self) -> None:
         """Focus the list before showing the first measured preview."""
@@ -758,7 +835,173 @@ class WaveLayoutTrial(App[None]):
     def on_list_view_highlighted(self, _event: ListView.Highlighted) -> None:
         """Describe the selected phase without requesting another preview."""
 
+        if self._syncing_list:
+            return
+
+        index = self.query_one("#trial-phase-list", ListView).index
+
+        if index is not None:
+            self._draft.Select(index)
+
         self._DrawPhases()
+
+    def on_list_view_selected(self, _event: ListView.Selected) -> None:
+        """Open the highlighted phase for keyboard editing."""
+
+        self._PhaseForm(add=False)
+
+    def _RememberFocus(self) -> None:
+        """Capture the logical focus before a new undoable edit begins."""
+
+        if self.focused is not None and self.focused.id in {"trial-phase-list", "trial-preview"}:
+            self._draft.Focus(self.focused.id)
+
+    async def _SyncDraft(self, message: str | None) -> None:
+        """Refresh phase rows after a committed edit without changing the layout."""
+
+        if message is None:
+            return
+
+        if self._rendered_revision != self._draft.Revision():
+            snapshot = self._draft.Snapshot()
+            phase_list = self.query_one("#trial-phase-list", ListView)
+            self._syncing_list = True
+
+            try:
+                await phase_list.clear()
+                await phase_list.extend(ListItem(Label(markup=False)) for _ in snapshot.spec.phases)
+                phase_list.index = snapshot.selected
+
+            finally:
+                self._syncing_list = False
+
+            self._preview = None
+            self._rendered_revision = self._draft.Revision()
+            self.query_one(f"#{snapshot.focus}").focus()
+            self._ApplyLayout()
+
+        self.query_one("#trial-status", Static).update(message)
+
+    async def _EditImmediately(self, edit: Callable[[], bool], success: str) -> None:
+        """Validate a shortcut edit and report whether it changed the draft."""
+
+        self._RememberFocus()
+
+        try:
+            changed = edit()
+
+        except ValueError as error:
+            await self._SyncDraft(str(error))
+
+        else:
+            await self._SyncDraft(success if changed else "No change")
+
+    def _PhaseForm(self, *, add: bool) -> None:
+        """Open a form whose edits preserve the selected phase's hidden controls."""
+
+        self._RememberFocus()
+        snapshot = self._draft.Snapshot()
+        phase = snapshot.spec.phases[snapshot.selected]
+        target_mode = phase.target_fraction is not None
+        current = phase.target_fraction if target_mode else phase.drift_log_return_per_bar
+        operation = self._draft.Add if add else self._draft.Edit
+        title = "Add phase" if add else f"Edit phase {snapshot.selected + 1}"
+
+        def Apply(bars: str, value: str) -> str:
+            """Commit the two visible phase fields as one validated edit."""
+
+            if not bars.strip().isascii() or not bars.strip().isdecimal():
+                raise ValueError("Bars must be a positive decimal integer")
+
+            field = "target_fraction" if target_mode else "drift_log_return_per_bar"
+            changed = operation(replace(phase, bars=int(bars), **{field: float(value)}))
+
+            return ("Phase added" if add else "Phase updated") if changed else "No change"
+
+        label = "Phase target fraction (0.08 = +8%)" if target_mode else "Log return per bar (0.001 = rising drift)"
+        self.push_screen(WaveForm(title, (("wave-bars", "Bars", str(1 if add else phase.bars)),
+                                          ("wave-return", label, str(0 if add else current))), Apply), self._SyncDraft)
+
+    def action_add_phase(self) -> None:
+        """Insert a new phase using the keyboard form."""
+
+        self._PhaseForm(add=True)
+
+    async def action_duplicate_phase(self) -> None:
+        """Duplicate the selected phase after its current position."""
+
+        await self._EditImmediately(self._draft.Duplicate, "Phase duplicated")
+
+    async def action_move_phase(self, offset: int) -> None:
+        """Move the selected phase one place up or down."""
+
+        await self._EditImmediately(partial(self._draft.Move, offset), "Phase moved")
+
+    async def action_remove_phase(self) -> None:
+        """Remove the selected phase if the remaining draft is valid."""
+
+        await self._EditImmediately(self._draft.Remove, "Phase removed")
+
+    async def action_undo(self) -> None:
+        """Restore the previous draft and its selection and focus."""
+
+        await self._EditImmediately(self._draft.Undo, "Edit undone")
+
+    def action_paste_phases(self) -> None:
+        """Validate the entire shorthand string before replacing any phase."""
+
+        self._RememberFocus()
+
+        def Apply(source: str) -> str:
+            """Apply one parsed wave list with no extra escaping."""
+
+            return "Waves pasted" if self._draft.Paste(source) else "No change"
+
+        self.push_screen(WaveForm("Paste waves", (("wave-source", "Example  up:50,down:100,sideways:150", ""),), Apply),
+                         self._SyncDraft)
+
+    def _PresetForm(self, *, save: bool) -> None:
+        """Use the existing exclusive preset publisher and strict JSON reader."""
+
+        self._RememberFocus()
+
+        def Apply(filename: str) -> str:
+            """Save or reopen all scenario settings, including hidden parameters."""
+
+            if save:
+                path = SavePreset(self._draft.Snapshot().spec, filename)
+                message = f"Saved preset {path.name}"
+
+            else:
+                self._draft.Open(LoadPreset(filename))
+                message = "Wave preset opened"
+
+            self._preset_path = filename
+
+            return message
+
+        title = "Save wave preset" if save else "Open wave preset"
+        self.push_screen(WaveForm(title, (("wave-preset", "Preset JSON path", self._preset_path),), Apply), self._SyncDraft)
+
+    def action_save_preset(self) -> None:
+        """Save the complete draft as a new CLI-compatible JSON preset."""
+
+        self._PresetForm(save=True)
+
+    def action_open_preset(self) -> None:
+        """Reopen a validated preset as one undoable edit."""
+
+        self._PresetForm(save=False)
+
+    def action_help(self) -> None:
+        """Show compact keyboard instructions for either layout."""
+
+        self.push_screen(WaveForm(
+            "Wave editor keys\n↑/↓ Select · Enter Edit · A Add · D Duplicate\n"
+            "Shift+↑/↓ Move · Delete Remove · P Paste · Ctrl+Z Undo\n"
+            "Tab Focus preview or phases · F2 2.3 demo\n"
+            "F5 Save preset · F6 Open preset · F7 Switch layout"
+        ))
 
     def action_change_layout(self) -> None:
         """Toggle compact and split views with the same keyboard selection."""
@@ -769,11 +1012,13 @@ class WaveLayoutTrial(App[None]):
     def action_preview(self) -> None:
         """Compute an independent 2.3-engine demo with the existing preview path."""
 
-        clock = self._plan.clock
+        spec = self._draft.Snapshot().spec
+        clock = spec.clock
+        start = clock.start if isinstance(clock, RegularClockSpec) else clock.windows[0].start
         self._preview = MakePreview(GenerationConfig(
-            seed=self._plan.seed,
-            horizon=self._plan.horizon,
-            start=clock.start,
+            seed=spec.seed,
+            horizon=spec.horizon,
+            start=start,
             timeframe_seconds=clock.timeframe_seconds,
             model="regime_v3",
             rng_engine="pcg64",
@@ -787,6 +1032,11 @@ class WaveLayoutTrial(App[None]):
         body.set_class(self._layout == "split", "split")
         body.set_class(self.size.width >= 100, "wide")
         self.query_one("#trial-title", Static).update(f"PriceGenerator · Wave layout trial · {self._layout.title()}")
+        spec = self._draft.Snapshot().spec
+        clock = spec.clock
+        start = clock.start if isinstance(clock, RegularClockSpec) else clock.windows[0].start
+        display = self._START if clock == self._example_clock else start.isoformat()
+        self.query_one("#trial-clock", Static).update(f"Start {display}   {clock.timeframe_seconds} s/bar   Seed {spec.seed}")
         self._DrawPhases()
         self.call_after_refresh(self._DrawPreview)
 
@@ -794,18 +1044,23 @@ class WaveLayoutTrial(App[None]):
         """Show exact bar intervals and keep detail provenance next to the phase."""
 
         phase_list = self.query_one("#trial-phase-list", ListView)
-        selected = phase_list.index if phase_list.index is not None else 0
-        intervals = self._plan.PhaseIntervals()
+        snapshot = self._draft.Snapshot()
+        spec = snapshot.spec
+        selected = snapshot.selected
 
-        for index, (first, end) in enumerate(intervals):
+        for index, ((first, end), phase, item) in enumerate(zip(spec.PhaseIntervals(), spec.phases, phase_list.children)):
             marker = ">" if index == selected else " "
-            phase_list.children[index].query_one(Label).update(
-                f"{marker} {index + 1}  {self._PHASE_NAMES[index]:<8} {first + 1:>3}–{end:<3}",
+            value = phase.target_fraction if phase.target_fraction is not None else phase.drift_log_return_per_bar
+            name = "Up" if value > 0 else "Down" if value < 0 else "Sideways"
+            item.query_one(Label).update(
+                f"{marker} {index + 1}  {name:<8} {first + 1:>3}–{end:<3}",
             )
 
-        phase = self._plan.phases[selected]
-        per_bar = f"{phase.drift_log_return_per_bar:+.2%}" if phase.drift_log_return_per_bar else "0.00%"
-        detail = f"{phase.bars} bars · {per_bar} log/bar"
+        phase = spec.phases[selected]
+        target_mode = phase.target_fraction is not None
+        value = phase.target_fraction if target_mode else phase.drift_log_return_per_bar
+        return_text = f"{value:+.2%}" if value else "0.00%"
+        detail = f"{phase.bars} bars · {return_text} {'target' if target_mode else 'log/bar'}"
         source = "Origin: planned input"
         fit = "Fit: —  Warnings: —"
         separator = "\n" if self._layout == "split" else "  "
@@ -814,20 +1069,28 @@ class WaveLayoutTrial(App[None]):
     def _DrawPreview(self) -> None:
         """Keep the symbolic full plan distinct from measured candles and prices."""
 
-        if self._preview is None:
-            return
+        spec = self._draft.Snapshot().spec
+        total = spec.horizon
+        count = len(self._preview) if self._preview is not None else 0
+        width = min(max(self.size.width - 2, 1), total)
+        segments = []
 
-        total = self._plan.horizon
-        count = len(self._preview)
-        width = min(self.size.width - 2, total)
-        intervals = self._plan.PhaseIntervals()
-        segments = [symbol * (round(end / total * width) - round(first / total * width))
-                    for symbol, (first, end) in zip(self._PHASE_SYMBOLS, intervals, strict=True)]
-        marker = "└" + "─" * max(round(count / total * width) - 2, 0) + "┘"
+        for (first, end), phase in zip(spec.PhaseIntervals(), spec.phases, strict=True):
+            value = phase.target_fraction if phase.target_fraction is not None else phase.drift_log_return_per_bar
+            symbol = "U" if value > 0 else "D" if value < 0 else "S"
+            segments.append(symbol * (round(end / total * width) - round(first / total * width)))
+
+        marker = "└" + "─" * max(round(count / total * width) - 2, 0) + "┘" if count else ""
         self.query_one("#trial-plan", Static).update(
             f"Plan · {total} bars   U Up  D Down  S Sideways\n{''.join(segments)}\n{marker} {count} of {total} calculated",
         )
         preview = self.query_one("#trial-preview", Static)
+
+        if self._preview is None:
+            preview.update("F2 runs the 2.3 demo preview")
+
+            return
+
         content = preview.content_size
         data = self._preview
         summary = (f"O {data.open.iat[0]:.2f}  C {data.close.iat[-1]:.2f}  "
