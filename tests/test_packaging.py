@@ -241,6 +241,49 @@ def SmokeInstalledWorkbench(directory):
     SmokeWorkbenchDiagnostics((directory / "workbench.html").read_text(encoding="utf-8"), prices)
 
 
+def SmokeInstalledWaveArguments(directory):
+    """Check that the documented shell quoting delivers one literal backslash."""
+
+    import os
+    import shutil
+
+    expected = r"/:50,\:100,-:150"
+    probe = directory / "wave_probe.py"
+    probe.write_text(
+        '"""Validate the shell argument with the installed package."""\n'
+        "import sys\n"
+        "from pricegenerator.scenarios.waves import ParseWaves\n"
+        "assert len(sys.argv) == 2, 'The shell split the wave string'\n"
+        "assert ParseWaves(sys.argv[1]) == ParseWaves('up:50,down:100,sideways:150'), 'Wrong phases'\n"
+        "print(sys.argv[1])\n",
+        encoding="utf-8",
+    )
+    environment = dict(os.environ, PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"])
+    command = f"python -I wave_probe.py '{expected}'"
+
+    if sys.platform == "win32":
+        git = shutil.which("git")
+        assert git is not None, "Install Git for Windows to exercise Git Bash argument handling"
+        git_path = subprocess.check_output([git, "--exec-path"], text=True).strip()
+        bash = next((base / "bin" / "bash.exe" for base in Path(git_path).parents
+                     if (base / "bin" / "bash.exe").is_file()), None)
+        assert bash is not None, "Git Bash is missing from this Git installation"
+        shells = [
+            "cmd.exe /d /c " + command.replace("'", '"'),
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+            [str(bash), "--noprofile", "--norc", "-c", "MSYS2_ARG_CONV_EXCL='*' " + command],
+        ]
+
+    else:
+        shells = [["sh", "-c", command], ["bash", "--noprofile", "--norc", "-c", command]]
+
+    for arguments in shells:
+        result = subprocess.run(arguments, cwd=directory, env=environment, check=False,
+                                text=True, capture_output=True, timeout=30)
+        assert result.returncode == 0, f"{arguments!r} could not parse waves: {result.stderr}"
+        assert result.stdout.strip() == expected, f"{arguments!r} changed the literal wave argument"
+
+
 def SmokeInstalledArtifact(mode):
     """Exercise public API, CLI, replay and packaged resources in isolation."""
 
@@ -271,6 +314,10 @@ def SmokeInstalledArtifact(mode):
 
     with tempfile.TemporaryDirectory() as temporary:
         output_directory = Path(temporary)
+
+        if mode == "core":
+            SmokeInstalledWaveArguments(output_directory)
+
         api_csv = output_directory / "api.csv"
         WriteCSV(prices, api_csv)
         assert len(ReadCSV(api_csv)) == 8, "Installed CSV round trip lost rows"
