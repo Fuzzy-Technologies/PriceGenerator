@@ -169,7 +169,13 @@ def RunExport(job: Export, cancelled: Event, progress: Callable[[int, int], None
         if len(sources) == 1:
             data = Generate(config)
             CheckProgress(len(data), config.horizon)
-            Chart(data, sources[0], view=False)
+            if getattr(config, "events", ()):
+                from pricegenerator.scenarios.events import EventMarkers
+
+                Chart(data, sources[0], view=False, markers=EventMarkers(data, config.events))
+
+            else:
+                Chart(data, sources[0], view=False)
 
         else:
             if export_scenario is not None:
