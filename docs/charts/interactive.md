@@ -54,6 +54,34 @@ outputs, optional dependencies and explicit analysis, see the
 The full-series close guides are off by default. They and confirmed Zig-Zag
 pivots use later observations and are intended for retrospective inspection.
 
+### Volume scale
+
+**Volume scale** defaults to **Auto**. Choose **Linear** for proportional bar
+heights or **Logarithmic** to keep ordinary bars visible beside a large spike.
+The caption above the volume pane shows the active scale and appears in
+**Export PNG**. A manual selection stays active during zoom, pan, theme and
+indicator changes, and **Reset view**.
+
+Auto uses the maximum and nearest-rank 90th percentile (P90) of positive
+volumes in the visible time window. With at least 10 positive bars it switches
+to logarithmic when the maximum reaches 20 times P90. It returns to linear
+when the ratio falls below 10, or when fewer than 10 positive bars remain.
+The gap between those ratios gives the chart a stable scale near the boundary
+during pan and zoom. At the entry threshold, at least 90% of positive bars
+would occupy at most 5% of the linear volume pane. In the 160-minute
+[Windows example](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/226#issuecomment-8129323045),
+the ratio is about 695 across the full range and 3.4 over the first 90% of the
+range. The full range therefore opens in logarithmic mode, and the shorter
+window switches to linear.
+
+Logarithmic bar heights use `log1p(volume / reference)`. The reference is one
+hundredth of the median positive volume across the entire document, so zoom
+does not redefine its units. An all-zero series uses a reference of one.
+Zero keeps zero height, and the largest bar still represents the actual
+maximum. Ticks and the crosshair show the original units at display precision.
+The candle tooltip shows the original volume, including fractional input,
+and the embedded chart data and CSV retain every source value.
+
 Charts with at most 5,000 candles initially show their complete range. Larger
 snapshots initially show the latest 1,000 candles. All original rows remain in
 the document and the ECharts model; **Full range** shows them all. **Reset view**
