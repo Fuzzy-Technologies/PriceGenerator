@@ -24,7 +24,11 @@ def Main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, help="Read initial settings from a JSON scenario preset.")
     parser.add_argument("--preview", choices=("text", "png"), default="text", help="Select the workbench preview format.")
+    parser.add_argument("--wave-layout", choices=("compact", "split"), help="Open a keyboard-first wave layout trial.")
     arguments = parser.parse_args()
+
+    if arguments.wave_layout and (arguments.config is not None or arguments.preview != "text"):
+        parser.error("The wave layout trial uses its built-in fixture and text preview.")
 
     if find_spec("textual") is None:
         extra = "terminal-png" if arguments.preview == "png" else "terminal"
@@ -42,10 +46,11 @@ def Main() -> None:
     # Windows needs a loopback wakeup socket when initializing its event loop.
     with closing(asyncio.SelectorEventLoop()) as loop:
         sys.addaudithook(_Offline)
-        from pricegenerator.workbench.app import Workbench
+        from pricegenerator.workbench.app import WaveLayoutTrial, Workbench
 
         try:
-            loop.run_until_complete(Workbench(config, preview=arguments.preview).run_async())
+            app = WaveLayoutTrial(arguments.wave_layout) if arguments.wave_layout else Workbench(config, preview=arguments.preview)
+            loop.run_until_complete(app.run_async())
 
         finally:
             loop.run_until_complete(loop.shutdown_asyncgens())
