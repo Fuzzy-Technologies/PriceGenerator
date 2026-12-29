@@ -59,10 +59,29 @@ def _WriteJSON(value: Any, destination: Path | None) -> None:
         destination.write_text(serialized, encoding="utf-8")
 
 
-def _GenerationArguments(parser: argparse.ArgumentParser) -> None:
+class _PhaseSource(argparse.Action):
+    """Prevent argparse from silently replacing a previous phase source."""
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        """Store exactly one input, even if a flag is repeated."""
+
+        if namespace.config is not None or namespace.waves is not None:
+            parser.error("provide only one --waves or --config input")
+
+        setattr(namespace, self.dest, values)
+
+
+def _GenerationArguments(parser: argparse.ArgumentParser, *, single_path: bool = False) -> None:
     """Expose the same generation options for single paths and ensembles."""
 
-    parser.add_argument("--config", type=Path, help="JSON GenerationConfig; explicit flags override fields.")
+    if single_path:
+        parser.add_argument("--config", type=Path, action=_PhaseSource,
+                            help="JSON scenario or legacy configuration. Only legacy fields accept overrides.")
+        parser.add_argument("--waves", action=_PhaseSource, help="Direction and bars, e.g. up:50,down:100,sideways:150.")
+
+    else:
+        parser.add_argument("--config", type=Path, help="JSON GenerationConfig. Explicit flags override fields.")
+
     parser.add_argument("--seed", type=int)
     parser.add_argument("--rng-engine", choices=RNG_ENGINE_CHOICES, help="Random engine (default: python).")
     parser.add_argument("--horizon", type=int)
@@ -70,13 +89,19 @@ def _GenerationArguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--timeframe-seconds", type=int)
 
 
-def _ReadConfiguration(arguments: argparse.Namespace) -> GenerationConfig:
-    """Load validated configuration with explicit command-line overrides."""
+def _ConfigurationValues(arguments: argparse.Namespace) -> dict[str, Any]:
+    """Read one snapshot for both format detection and validation."""
 
     configuration = {} if arguments.config is None else _ReadJSON(arguments.config)
 
     if not isinstance(configuration, dict):
         raise ValueError("configuration JSON must be an object")
+
+    return configuration
+
+
+def _ReadConfiguration(arguments: argparse.Namespace, configuration: dict[str, Any]) -> GenerationConfig:
+    """Load a legacy regime configuration with explicit command-line overrides."""
 
     for name in ("seed", "horizon", "start", "timeframe_seconds", "rng_engine"):
         if getattr(arguments, name) is not None:
@@ -102,7 +127,7 @@ def _Parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pricegenerator", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     generate = commands.add_parser("generate", help="Generate canonical OHLCV from explicit reproducible inputs.")
-    _GenerationArguments(generate)
+    _GenerationArguments(generate, single_path=True)
     generate.add_argument("--output", type=Path, required=True)
     generate.add_argument("--manifest", type=Path)
     generate.add_argument("--model", choices=("regime_v2", "regime_v3", "scripted_v1", "bootstrap_v1"))
@@ -161,13 +186,49 @@ def _Parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ScenarioConfiguration(arguments: argparse.Namespace, values: dict[str, Any]):
+    """Compile one complete tagged input or a shorthand regular-clock scenario."""
+
+    from pricegenerator.scenarios import CompileScenario, ScenarioSpec
+    from pricegenerator.scenarios.spec import _ClockFromDict
+    from pricegenerator.scenarios.waves import ParseWaves
+
+    if any(value is not None for value in (arguments.model, arguments.rng_engine, arguments.reference)):
+        raise ValueError("scenarios do not accept --model, --rng-engine or --reference")
+
+    if arguments.waves is None:
+        spec = ScenarioSpec.FromDict(values)
+
+        if any(value is not None for value in (arguments.start, arguments.timeframe_seconds, arguments.seed, arguments.horizon)):
+            raise ValueError("edit the scenario JSON instead of overriding its clock, seed or horizon")
+
+    else:
+        clock = {"kind": "regular"}
+
+        for field in ("start", "timeframe_seconds"):
+            if getattr(arguments, field) is not None:
+                clock[field] = getattr(arguments, field)
+
+        spec = ScenarioSpec(
+            ParseWaves(arguments.waves), clock=_ClockFromDict(clock), horizon=arguments.horizon,
+            seed=0 if arguments.seed is None else arguments.seed,
+        )
+
+    return CompileScenario(spec)
+
+
 def _SeriesConfiguration(arguments):
     """Keep named empirical and scripted inputs separate from regime settings."""
 
     from pricegenerator.extended_models import BootstrapConfig, ScriptedConfig
 
+    supplied = _ConfigurationValues(arguments)
+
+    if arguments.waves is not None or "kind" in supplied:
+        return _ScenarioConfiguration(arguments, supplied)
+
     if arguments.model not in ("bootstrap_v1", "scripted_v1"):
-        return _ReadConfiguration(arguments)
+        return _ReadConfiguration(arguments, supplied)
 
     if arguments.rng_engine is not None or (arguments.seed is not None and arguments.model == "scripted_v1"):
         raise ValueError("The selected model does not support this RNG override")
@@ -175,13 +236,7 @@ def _SeriesConfiguration(arguments):
     model = BootstrapConfig if arguments.model == "bootstrap_v1" else ScriptedConfig
     values = model().ToDict()
 
-    if arguments.config is not None:
-        supplied = _ReadJSON(arguments.config)
-
-        if not isinstance(supplied, dict):
-            raise ValueError("configuration JSON must be an object")
-
-        values.update(supplied)
+    values.update(supplied)
 
     for name in ("seed", "start", "timeframe_seconds", "horizon"):
         value = getattr(arguments, name)
@@ -286,7 +341,8 @@ def _Execute(arguments: argparse.Namespace) -> None:
         from pricegenerator.monte_carlo import ChartEnsemble, CreateEnsembleManifest, RunEnsemble
 
         _DistinctPaths([arguments.config], [arguments.output, arguments.manifest, arguments.chart])
-        report = RunEnsemble(_ReadConfiguration(arguments), path_count=arguments.paths, workers=arguments.workers, chunk_size=arguments.chunk_size)
+        report = RunEnsemble(_ReadConfiguration(arguments, _ConfigurationValues(arguments)),
+                             path_count=arguments.paths, workers=arguments.workers, chunk_size=arguments.chunk_size)
 
         if arguments.chart is not None:
             ChartEnsemble(report, arguments.chart)
