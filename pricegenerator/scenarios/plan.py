@@ -5,11 +5,14 @@ import hashlib
 import json
 from typing import Any
 
-from pricegenerator.scenarios.spec import EventSpec, RegularClockSpec, ScenarioSpec, SessionClockSpec
+from pricegenerator.rng import WAVES_DRAW_SCHEME, WAVES_RNG_ID
+from pricegenerator.scenarios.spec import (
+    DEFAULT_WAVE_PARAMETERS, EventSpec, RegularClockSpec, ScenarioSpec, SessionClockSpec, WaveParameters,
+)
 
 
 _SCRIPTED_IDENTITY = ("scripted_v1", 1, "none", "none")
-_WAVES_IDENTITY = ("waves_v1", 1, "numpy.Philox", "waves-philox-instrument-bar-innovation-v1")
+_WAVES_IDENTITY = ("waves_v1", 1, WAVES_RNG_ID, WAVES_DRAW_SCHEME)
 
 
 def _CanonicalBytes(values: dict) -> bytes:
@@ -26,6 +29,13 @@ class PlannedPhase:
     end_bar: int
     target_fraction: float | None
     drift_log_return_per_bar: float | None
+    waves: WaveParameters | None = None
+
+    def __post_init__(self) -> None:
+        """Bind the v1 default controls when a drift phase omits them."""
+
+        if self.drift_log_return_per_bar is not None and self.waves is None:
+            object.__setattr__(self, "waves", DEFAULT_WAVE_PARAMETERS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +49,7 @@ class ScenarioPlan:
     horizon: int = field(init=False)
     seed: int = field(init=False)
     initial_price: float = field(init=False)
+    instrument_id: str | None = field(init=False)
     model: str = field(init=False)
     model_version: int = field(init=False)
     rng: str = field(init=False)
@@ -54,7 +65,7 @@ class ScenarioPlan:
         events = tuple(sorted(self.configuration.events, key=lambda event: (event.start_bar, event.kind)))
         configuration = replace(self.configuration, events=events)
         phases = tuple(
-            PlannedPhase(start, stop, phase.target_fraction, phase.drift_log_return_per_bar)
+            PlannedPhase(start, stop, phase.target_fraction, phase.drift_log_return_per_bar, phase.waves)
             for (start, stop), phase in zip(configuration.PhaseIntervals(), configuration.phases, strict=True)
         )
         identity = _SCRIPTED_IDENTITY if phases[0].target_fraction is not None else _WAVES_IDENTITY
@@ -66,6 +77,7 @@ class ScenarioPlan:
         object.__setattr__(self, "horizon", configuration.horizon)
         object.__setattr__(self, "seed", configuration.seed)
         object.__setattr__(self, "initial_price", configuration.initial_price)
+        object.__setattr__(self, "instrument_id", configuration.instrument_id)
         object.__setattr__(self, "model", model)
         object.__setattr__(self, "model_version", model_version)
         object.__setattr__(self, "rng", rng)

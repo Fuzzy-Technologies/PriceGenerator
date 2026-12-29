@@ -3,7 +3,7 @@
 from dataclasses import asdict, dataclass
 
 from pricegenerator.config import CONTINUOUS_MODEL_ID, COUNT_MODEL_ID
-from pricegenerator.rng import DEFAULT_RNG_ENGINE, GetRNGEngine
+from pricegenerator.rng import DEFAULT_RNG_ENGINE, WAVES_RNG_ID, GetRNGEngine
 
 
 @dataclass(frozen=True)
@@ -33,6 +33,9 @@ class ModelInfo:
 
 _VALIDATION = ("OHLCV invariants", "seed replay", "declared marginal metrics", "temporal dependence", "independent holdout")
 _REGIME_PARAMETERS = ("seed", "horizon", "start", "timeframe_seconds", "model", "initial_price", "price_floor", "price_ceiling", "drift", "volatility", "regime_persistence", "regime_scale", "shock_probability", "shock_scale", "wick_scale", "wick_outlier_probability", "wick_outlier_scale", "volume_base", "volume_sigma", "volume_return_coupling", "volume_persistence", "volume_ceiling", "rng_engine")
+_WAVES_PARAMETERS = ("seed", "instrument_id", "initial_price", "clock", "phases", "events", "drift_log_return_per_bar",
+                     "volatility_log_return_per_bar", "gap_probability", "gap_log_return_std", "wick_probability",
+                     "wick_log_return_scale", "volume_base", "volume_log_sigma", "volume_persistence", "volume_return_coupling")
 _MODELS = (
     ModelInfo(COUNT_MODEL_ID, 3, GetRNGEngine(DEFAULT_RNG_ENGINE).identity, "experimental", _REGIME_PARAMETERS,
               ("deterministic software fixtures", "regime and shock sensitivity experiments"),
@@ -49,6 +52,9 @@ _MODELS = (
               ("deterministic stress fixtures", "explicit step and drift transitions"),
               ("designed paths have no estimated market probability", "no endpoint targeting"),
               ("OHLCV invariants", "exact replay", "event timing")),
+    ModelInfo("waves_v1", 1, WAVES_RNG_ID, "experimental", _WAVES_PARAMETERS,
+              ("stochastic phase scenarios", "paired interventions with aligned innovations"),
+              ("drift does not guarantee endpoint direction", "volume has synthetic continuous units"), _VALIDATION),
 )
 
 
