@@ -135,6 +135,13 @@ class PhaseTargets:
 
         return result
 
+    def ValidateAgainst(self, spec: ScenarioSpec) -> None:
+        """Verify target phase and window bounds without generating candle data."""
+
+        for window in self.windows:
+            if window.phase >= len(spec.phases) or window.end_bar > spec.phases[window.phase].bars:
+                raise ValueError("target window falls outside its declared scenario phase")
+
     @classmethod
     def FromDict(cls, values: Mapping) -> "PhaseTargets":
         """Load complete JSON target declarations with explicit kind and version."""
@@ -303,12 +310,8 @@ def ScoreScenario(spec: ScenarioSpec, data: pd.DataFrame, targets: PhaseTargets,
     if type(spec) is not ScenarioSpec or type(targets) is not PhaseTargets:
         raise TypeError("ScoreScenario requires a ScenarioSpec and PhaseTargets")
 
+    targets.ValidateAgainst(spec)
     intervals = spec.PhaseIntervals()
-
-    for window in targets.windows:
-        if window.phase >= len(intervals) or window.end_bar > spec.phases[window.phase].bars:
-            raise ValueError("target window falls outside its declared scenario phase")
-
     clock = ScenarioClock(spec.clock, spec.horizon)
     canonical = ValidateOHLCV(data)
     clock.CheckTimestamps(pd.DatetimeIndex(canonical["datetime"]))
