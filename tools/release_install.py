@@ -40,6 +40,16 @@ def VerifyEnsemble(python: Path, directory: Path) -> None:
     print("Verified byte-identical installed Monte Carlo reports with two and one worker", flush=True)
 
 
+def VerifyScenarios(python: Path, directory: Path, artifact: Path, constraints: Path) -> None:
+    """Use the declared terminal extra and exercise all installed scenario interfaces."""
+
+    artifact = Path(artifact)
+    version = artifact.name.removesuffix(".tar.gz").split("-")[1]
+    smoke = SOURCE_ROOT / "tests/installed_scenarios.py"
+    Run([python, "-m", "pip", "install", "-c", constraints, f"{artifact}[terminal]"], directory)
+    Run([python, "-I", smoke, "--expected-version", version], directory)
+
+
 def Verify(artifact, modes=DEFAULT_MODES):
     """Install the requested artifact modes and run the public APIs."""
 
@@ -52,12 +62,20 @@ def Verify(artifact, modes=DEFAULT_MODES):
         smoke = SOURCE_ROOT / "tests/test_packaging.py"
 
         for mode in modes:
+            if mode == "scenarios":
+                VerifyScenarios(python, directory, artifact, constraints)
+
+                continue
+
             requirement = artifact if mode == "core" else f"{artifact}[{EXTRAS[mode]}]"
             Run([python, "-m", "pip", "install", "-c", constraints, requirement], directory)
             Run([python, "-I", smoke, mode], directory)
 
             if mode == "core":
                 VerifyEnsemble(python, directory)
+
+        if "core" in modes and "export" in modes and "scenarios" not in modes:
+            VerifyScenarios(python, directory, artifact, constraints)
 
         Run([python, "-m", "pip", "check"], directory)
         Run([python, "-m", "pip", "freeze"], directory)
@@ -73,6 +91,8 @@ def Main():
                          help="Verify the scalar fuzzy extra on Python 3.13–3.15.")
     options.add_argument("--workbench", dest="modes", action="store_const", const=("workbench",),
                          help="Verify terminal-png and fuzzy together through the installed workbench.")
+    options.add_argument("--scenarios", dest="modes", action="store_const", const=("scenarios",),
+                         help="Run only the installed wave scenario and history-fit checks.")
     parser.set_defaults(modes=DEFAULT_MODES)
     arguments = parser.parse_args()
     artifacts = sorted(arguments.directory.resolve().glob("*.whl")) + sorted(arguments.directory.resolve().glob("*.tar.gz"))
