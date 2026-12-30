@@ -5,11 +5,14 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 import json
 from pathlib import Path
+from runpy import run_path
+from shlex import join
 
 import pytest
 
 
 INVENTORY = Path(__file__).with_name("acceptance.json")
+REPORTING = run_path(str(INVENTORY.parents[1] / "tools" / "acceptance_reporting.py"))
 PROFILE_MODULES = {
     "export": ("resvg_py", "PIL"),
     "terminal": ("textual",),
@@ -75,11 +78,18 @@ class AcceptanceRun:
         self.only = config.getoption("acceptance")
         self.collect_only = config.getoption("collectonly")
         profile = config.getoption("acceptance_profile")
+        interface = config.getoption("acceptance_interface")
+        requested = set(config.getoption("acceptance_case"))
+        self.profile = profile or "source"
+        self.artifact = config.getoption("acceptance_artifact")
+        self.output = config.getoption("acceptance_report")
+        self.root = config.rootpath
+        self.all_cases = cases
+        self.rows = []
         roots = {config.rootpath, INVENTORY.parent}
         collection_roots = {Path(config.invocation_params.dir, arg).resolve() for arg in config.args}
-        self.complete = (
-            not (config.getoption("keyword") or config.getoption("markexpr"))
-            and (self.only or bool(roots & collection_roots))
+        self.complete = self.only or bool(requested or interface) or (
+            not (config.getoption("keyword") or config.getoption("markexpr")) and bool(roots & collection_roots)
         )
         available = {
             group for group, modules in PROFILE_MODULES.items()
@@ -98,7 +108,13 @@ class AcceptanceRun:
         else:
             groups = {"base"} | available
 
-        self.cases = tuple(case for case in cases if case.profile in groups)
+        self.cases = tuple(case for case in cases if case.profile in groups and (interface is None or case.interface == interface)
+                           and (not requested or case.id in requested))
+
+        if requested - {case.id for case in self.cases}:
+            unexpected = ", ".join(sorted(requested - {case.id for case in self.cases}))
+            raise pytest.UsageError(f"Unknown acceptance case or incompatible profile: {unexpected}")
+
         self.nodes = {node for case in self.cases for node in case.nodes}
         self.files = {config.rootpath / node.split("::", 1)[0] for node in self.nodes}
         self.collected = set()
@@ -152,6 +168,14 @@ class AcceptanceRun:
         if self.problems and exitstatus == pytest.ExitCode.OK:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
+        if self.complete or self.output:
+            self.rows = self.ResultRows()
+
+        if self.output:
+            kind = "installed" if self.artifact else "source"
+            metadata = REPORTING["Metadata"](self.root, kind, self.profile, self.artifact)
+            REPORTING["SaveReport"](self.output, metadata, self.rows, session.exitstatus)
+
     def NodeProblem(self, node):
         """Require one completed, passing test in every pytest phase."""
 
@@ -175,8 +199,54 @@ class AcceptanceRun:
 
         return None
 
+    def ResultRows(self):
+        """Convert observed node phases into a checklist without marking partial runs as passed."""
+
+        kind = "installed" if self.artifact else "source"
+        rows = []
+
+        for case in self.all_cases:
+            scope = {node for node in case.nodes if node in self.collected}
+            nodes = set(case.nodes) if self.complete else scope
+            case_profile = self.profile if case in self.cases else ("source" if case.profile == "base" else case.profile)
+            command = join(("python", "-m", "pytest", "-q", "--acceptance", f"--acceptance-profile={case_profile}",
+                            f"--acceptance-case={case.id}"))
+            seconds = sum(report.duration for node in scope for report in self.reports[node].values())
+            status, reason = "SKIP", "Outside the selected installation profile or case scope"
+
+            if case in self.cases:
+                gaps = [problem for node in sorted(nodes) if (problem := self.NodeProblem(node)) is not None]
+
+                if gaps:
+                    status, reason = "FAIL", "; ".join(gaps)
+
+                elif self.collect_only:
+                    reason = "Collection only; no test phases executed"
+
+                elif scope == set(case.nodes):
+                    status, reason = "PASS", ""
+
+                else:
+                    reason = "Selected test paths did not run every required node"
+
+            rows.append(REPORTING["Row"](case.id, case.interface, self.profile, kind, status, seconds, reason, command))
+
+        if kind == "source" and self.profile == "source":
+            deferred = json.loads(INVENTORY.read_text(encoding="utf-8"))["deferred"]
+
+            for case_id, reason in deferred.items():
+                rows.append(REPORTING["Row"](case_id, case_id.split(".", 1)[0], "manual", "manual", "SKIP", 0, reason, ""))
+
+        return rows
+
     def pytest_terminal_summary(self, terminalreporter):
         """Report gaps through the existing pytest terminal summary."""
+
+        if self.rows:
+            terminalreporter.section("Functional acceptance")
+
+            for line in REPORTING["TerminalLines"](self.rows):
+                terminalreporter.write_line(line)
 
         if self.problems:
             terminalreporter.section("Acceptance inventory gaps")
@@ -191,6 +261,11 @@ def pytest_addoption(parser):
     group = parser.getgroup("acceptance")
     group.addoption("--acceptance", action="store_true", help="Run the acceptance inventory's pytest cases.")
     group.addoption("--acceptance-profile", choices=tuple(PROFILES), help="Declare the installation under test.")
+    group.addoption("--acceptance-interface", choices=("cli", "python", "workbench", "contract"),
+                    help="Require the matching acceptance cases without deselecting other tests.")
+    group.addoption("--acceptance-case", action="append", default=[], help="Require one named acceptance case.")
+    group.addoption("--acceptance-report", type=Path, help="Write offline acceptance JSON and HTML with this path prefix.")
+    group.addoption("--acceptance-artifact", type=Path, help="Identify the exact installed distribution under test.")
 
 
 def pytest_configure(config):
