@@ -1,3 +1,8 @@
+---
+layout: default
+lang: en
+title: "Chart performance evidence"
+---
 # Chart performance evidence
 
 `tools/benchmark_charts.py` records real Python exports and native Canvas
