@@ -78,9 +78,10 @@ def DescribeWaveFit(snapshot: WaveSnapshot) -> str:
                     interval = estimate["interval_95"]
                     uncertainty = (f"95% interval [{_DisplayNumber(interval[0])}, {_DisplayNumber(interval[1])}]"
                                    if interval is not None else estimate["interval_reason"] or "interval unavailable")
-                    reason = f" · {estimate['reason']}" if estimate["reason"] else ""
+                    reason = estimate["reason"]
+                    note = f" · {reason}" if reason and reason != uncertainty else ""
                     lines.append(f"{estimate['name']} · {_DisplayNumber(estimate['value'])} · n={estimate['count']}"
-                                 f" · {estimate['unit']} · {uncertainty}{reason}")
+                                 f" · {estimate['unit']} · {uncertainty}{note}")
 
     lines.extend(("", f"Generation model {plan.model} · draw scheme {plan.draw_scheme}", "Complete scenario configuration",
                   json.dumps(snapshot.spec.ToDict(), indent=2, allow_nan=False)))

@@ -95,6 +95,26 @@ def test_ApplyFitAndManualEditsPreserveEvidenceAndAreIndividuallyUndoable(refere
     assert draft.Undo() and draft.Snapshot() == initial, "A second undo did not recover the complete pre-fit draft"
 
 
+def test_FitReportShowsEachUnavailableReasonOnce(reference_csv):
+    """Keep distinct explanations without repeating an unavailable observation reason."""
+
+    result = FitScenario(reference_csv, seed=0)
+    diagnostics = result.Diagnostics()
+    estimates = diagnostics["statistics"]["phases"][0]["estimates"]
+    missing = next(estimate for estimate in estimates if estimate["name"] == "scheduled_gap_rms")
+    assert missing["interval_95"] is None
+    assert missing["reason"] and missing["reason"] == missing["interval_reason"]
+    draft = WaveDraft(_InitialDraft())
+    draft.ApplyFit(result.spec, diagnostics, reference=str(reference_csv))
+    line = next(line for line in DescribeWaveFit(draft.Snapshot()).splitlines() if line.startswith("scheduled_gap_rms ·"))
+    assert line.count(missing["reason"]) == 1
+
+    missing["interval_reason"] = "interval needs additional observations"
+    draft.ApplyFit(result.spec, diagnostics, reference=str(reference_csv))
+    line = next(line for line in DescribeWaveFit(draft.Snapshot()).splitlines() if line.startswith("scheduled_gap_rms ·"))
+    assert missing["interval_reason"] in line and missing["reason"] in line
+
+
 def test_ShapeFitKeepsTargetsSeparateFromStatisticalControls(reference_csv):
     """Apply a shape-only fit and display its residuals without invented estimates."""
 
