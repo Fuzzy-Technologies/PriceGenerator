@@ -1033,6 +1033,10 @@ class WaveLayoutTrial(App[None]):
     def _ApplyLayout(self) -> None:
         """Set geometry before measuring the text chart after layout settles."""
 
+        if self._syncing_list:
+            # A resize may run before the new labels mount. _SyncDraft redraws after mounting.
+            return
+
         if self._automatic_layout:
             # At 100 columns the split pane still fits all 48 preview candles.
             self._layout = "split" if self.size.width >= 100 else "compact"

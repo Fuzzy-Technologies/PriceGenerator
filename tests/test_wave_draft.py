@@ -246,3 +246,41 @@ def test_AutoLayoutFollowsWidthUntilManualChoice():
             assert app._layout == "split"
 
     asyncio.run(Check())
+
+
+def test_ResizeDuringPhaseReplacementDrawsOnlyMountedRows(monkeypatch):
+    """Run a pending resize between registering the new items and mounting their labels."""
+
+    pytest.importorskip("textual")
+    from textual.widgets import Label, ListView
+
+    from pricegenerator.workbench.app import WaveLayoutTrial
+
+    async def Check():
+        """Duplicate a phase, interrupt the rebuild, and verify the resulting selection."""
+
+        async with WaveLayoutTrial().run_test(size=(80, 24)) as pilot:
+            app = pilot.app
+            rows = app.query_one("#trial-phase-list", ListView)
+            extend = rows.extend
+            interrupted = []
+
+            def Extend(items):
+                """Deliver the resize callback before the awaitable finishes mounting rows."""
+
+                pending = extend(items)
+                interrupted.append(len(rows.children))
+                app._ApplyLayout()
+
+                return pending
+
+            monkeypatch.setattr(rows, "extend", Extend)
+            await pilot.press("d")
+            await pilot.pause()
+            assert interrupted == [4], "The resize did not overlap the list replacement"
+            assert rows.index == app._draft.Snapshot().selected == 1, "The duplicate lost keyboard selection"
+            labels = [row.query_one(Label).render().plain for row in rows.children]
+            assert labels[1].startswith("> 2") and "51–100" in labels[1], "The second row did not refresh after mounting"
+            assert all(labels), "A phase row stayed blank after the resize"
+
+    asyncio.run(Check())
