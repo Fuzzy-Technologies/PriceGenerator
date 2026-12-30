@@ -2,8 +2,9 @@
 
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import json
+import math
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -13,8 +14,11 @@ import numpy as np
 
 from pricegenerator._version import __version__
 from pricegenerator.scenario import Environment
-from pricegenerator.scenarios.evaluation_protocol import EnsembleDecision
-from pricegenerator.scenarios.market_metrics import Measurement, ShapeEvaluation, StatisticalEvaluation
+from pricegenerator.scenarios.evaluation_protocol import DecideEnsemble, DecideMetric, EnsembleDecision, EvaluationProtocol
+from pricegenerator.scenarios.market_metrics import (
+    CompareStatistics, EnsembleMetric, Measurement, SeedResult, ShapeEvaluation, StatisticalEvaluation,
+)
+from pricegenerator.scenarios.shape import TurnAgreement
 
 
 LIMITATIONS = (
@@ -65,6 +69,7 @@ class SimilarityReport:
     descriptive_shape: ShapeEvaluation | None
     environment: tuple[tuple[str, str], ...]
     _training_uncertainty_json: str | None = field(repr=False)
+    library_version: str = __version__
     schema_version: Literal[1] = field(default=1, init=False)
     limitations: tuple[str, ...] = field(default=LIMITATIONS, init=False)
 
@@ -79,7 +84,7 @@ class SimilarityReport:
         return {
             "kind": "scenario_similarity",
             "schema_version": self.schema_version,
-            "library_version": __version__,
+            "library_version": self.library_version,
             "environment": dict(self.environment),
             "heldout_evaluation": self.evaluation.ToDict(),
             "seed_dispersion": [asdict(metric) for metric in self.metrics],
@@ -200,3 +205,135 @@ def SaveSimilarityJSON(report: SimilarityReport, path: str | Path) -> Path:
     text = json.dumps(report.ToDict(), ensure_ascii=False, allow_nan=False, indent=2)
 
     return _WriteReportText(path, text + "\n")
+
+
+def _UniqueObject(pairs: list) -> dict:
+    """Reject duplicate fields, including inside the saved per-seed observations."""
+
+    values = dict(pairs)
+
+    if len(values) != len(pairs):
+        raise ValueError("duplicate key in similarity report")
+
+    return values
+
+
+def _Measurement(values: dict) -> Measurement:
+    """Validate a saved scalar without replacing absent data with a number."""
+
+    item = Measurement(**values)
+
+    if type(item.count) is not int or item.count < 0:
+        raise ValueError("invalid measurement count")
+
+    if item.value is not None and (type(item.value) not in (int, float) or not math.isfinite(item.value)):
+        raise ValueError("invalid measurement value")
+
+    if item.reason is not None and not isinstance(item.reason, str):
+        raise ValueError("invalid measurement reason")
+
+    return item
+
+
+def _RestoreEvaluation(saved: dict) -> StatisticalEvaluation:
+    """Check all declared seed observations against their recorded decision rules."""
+
+    protocol = EvaluationProtocol.FromJSON(json.dumps(saved["protocol"], allow_nan=False))
+    reference = tuple(_Measurement(value) for value in saved["reference"])
+    runs = []
+    grouped = {}
+
+    for outcome in saved["runs"]:
+        method, seed = outcome["method"], outcome["seed"]
+
+        if not isinstance(method, str) or not method.strip() or type(seed) is not int:
+            raise ValueError("invalid method or seed in similarity report")
+
+        failure, path = outcome["failure"], outcome["path_fingerprint"]
+
+        if (failure is None) != isinstance(path, str) or (failure is not None and (not isinstance(failure, str) or path is not None)):
+            raise ValueError("a failed seed must be identified separately from a completed path")
+
+        candidate = tuple(_Measurement(row["candidate"]) for row in outcome["metrics"])
+
+        if failure is not None and any(item.value is not None or item.count for item in candidate):
+            raise ValueError("a failed seed cannot supply measurements")
+
+        comparable = not any(row["decision"]["reason"] == "observed and generated volume units are unavailable or incomparable"
+                             for row in outcome["metrics"])
+        metrics = CompareStatistics(protocol, reference, candidate, comparable_volume=comparable)
+        run = SeedResult(method, seed, path, failure, metrics)
+        runs.append(run)
+        grouped.setdefault(method, []).append(run)
+
+    ensemble = tuple(
+        EnsembleMetric(method, observed.id, DecideEnsemble(protocol, {run.seed: run.metrics[index].decision for run in group}))
+        for method, group in grouped.items() for index, observed in enumerate(reference)
+    )
+
+    if any(type(saved[key]) is not int or saved[key] <= 0 for key in ("training_rows", "holdout_rows")):
+        raise ValueError("invalid history length in similarity report")
+
+    if type(saved["initial_price"]) not in (float, int) or not 0 < saved["initial_price"] < math.inf:
+        raise ValueError("invalid initial price in similarity report")
+
+    fingerprints = tuple(saved[key] for key in ("training_source_sha256", "holdout_source_sha256",
+                                                "fitted_configuration_fingerprint", "calendar_fingerprint"))
+
+    if not all(isinstance(value, str) and value for value in fingerprints):
+        raise ValueError("missing similarity provenance")
+
+    return StatisticalEvaluation(protocol, protocol.Fingerprint(), *fingerprints, saved["initial_price"],
+                                 saved["training_rows"], saved["holdout_rows"], reference, tuple(runs), ensemble)
+
+
+def _RestoreShape(saved: dict, protocol: EvaluationProtocol) -> ShapeEvaluation:
+    """Keep the original descriptive fit separate from statistical evidence."""
+
+    values = tuple(_Measurement(row) for row in saved["measurements"])
+    rules = (rule for rule in protocol.metrics if rule.group == "shape")
+    decisions = tuple(DecideMetric(rule, item.value, item.count, reason=item.reason)
+                      for rule, item in zip(rules, values, strict=True))
+    turns = saved["turns"]
+
+    if turns is not None:
+        turns = TurnAgreement(tuple(turns["absolute_errors"]), turns["missed_turns"], turns["extra_splits"])
+
+        if any(type(value) is not int or value < 0 for value in (*turns.absolute_errors, turns.missed_turns, turns.extra_splits)):
+            raise ValueError("invalid turn counts in similarity report")
+
+    return ShapeEvaluation(values, decisions, turns)
+
+
+def LoadSimilarityJSON(path: str | Path) -> SimilarityReport:
+    """Read an offline report and verify its summaries without regenerating market paths.
+
+    The saved observations are evidence supplied by the file. Internal
+    consistency checks cannot establish the authenticity of those inputs.
+    """
+
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_UniqueObject)
+        evaluation = _RestoreEvaluation(payload["heldout_evaluation"])
+        shape = payload["descriptive_shape"]
+        uncertainty = payload["training_estimation_uncertainty"]
+        environment, version = payload["environment"], payload["library_version"]
+
+        if not isinstance(environment, dict) or not all(isinstance(value, str) for value in environment.values()):
+            raise ValueError("invalid saved environment")
+
+        if not isinstance(version, str) or not version or (uncertainty is not None and not isinstance(uncertainty, dict)):
+            raise ValueError("invalid provenance in similarity report")
+
+        report = BuildSimilarityReport(evaluation, shape=None if shape is None else _RestoreShape(shape, evaluation.protocol))
+        report = replace(report, environment=tuple(sorted(environment.items())), library_version=version,
+                         _training_uncertainty_json=None if uncertainty is None else json.dumps(uncertainty, sort_keys=True))
+        canonical = json.dumps(report.ToDict(), allow_nan=False, sort_keys=True)
+
+        if canonical != json.dumps(payload, allow_nan=False, sort_keys=True):
+            raise ValueError("inconsistent similarity report, decisions or seed summaries")
+
+    except (AttributeError, IndexError, KeyError, TypeError, ArithmeticError, RecursionError) as error:
+        raise ValueError("invalid similarity report structure") from error
+
+    return report
