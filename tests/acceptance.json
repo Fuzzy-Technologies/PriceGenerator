@@ -27,6 +27,17 @@
       ]
     },
     {
+      "id": "cli.launchers",
+      "interface": "cli",
+      "profile": "base",
+      "actions": ["generate", "replay", "validate"],
+      "inputs": "Console flags and module JSON overrides in a temporary directory, seed zero, both engines, Unicode paths, and malformed, colliding and tampered inputs.",
+      "expected": "Each launcher uses the requested RNG and UTC cadence. Canonical OHLCV and manifest identity agree on replay. Failed commands preserve files and a valid retry succeeds.",
+      "nodes": [
+        "tests/test_acceptance_cli.py::test_ConsoleAndModuleScenarioWithRecovery"
+      ]
+    },
+    {
       "id": "cli.extended-models",
       "interface": "cli",
       "profile": "base",
@@ -42,9 +53,9 @@
       "id": "cli.analyze-chart",
       "interface": "cli",
       "profile": "base",
-      "actions": ["analyze", "chart"],
-      "inputs": "Two hourly candles with closes 100 and 75 in a CSV path containing spaces and Unicode.",
-      "expected": "JSON reports two candles and 25% maximum drawdown. Offline HTML keeps both timestamped candles and its embedded runtime.",
+      "actions": ["analyze", "compare", "chart"],
+      "inputs": "Two hourly candles with closes 100 and 75 in a Unicode CSV and a second file with volumes 2 and 4.",
+      "expected": "JSON reports 25% maximum drawdown and mean volumes 15 and 3. Offline HTML keeps both timestamped candles and its embedded runtime.",
       "nodes": [
         "tests/test_acceptance_cli.py::test_AnalysisAndOfflineChartFromCSV"
       ]
@@ -65,10 +76,11 @@
       "interface": "cli",
       "profile": "base",
       "actions": ["monte-carlo", "replay-ensemble"],
-      "inputs": "Seven 16-candle paths, seed 42, then replay with two workers.",
-      "expected": "JSON reports are byte-identical. SVG labels identify path zero and the 5th, 50th and 95th percentiles.",
+      "inputs": "Seven 16-candle paths from seed 42 for the chart, and four four-candle paths from seed zero for parallel console generation and module replay.",
+      "expected": "JSON reports are byte-identical across worker counts and contain finite ordered quantiles. SVG labels identify path zero and the 5th, 50th and 95th percentiles.",
       "nodes": [
-        "tests/test_cli_v2.py::test_EnsembleCLIExportsReportManifestAndRealPathChart"
+        "tests/test_cli_v2.py::test_EnsembleCLIExportsReportManifestAndRealPathChart",
+        "tests/test_acceptance_cli.py::test_ConsoleAndModuleEnsemble"
       ]
     },
     {
