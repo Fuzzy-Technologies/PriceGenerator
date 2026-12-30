@@ -220,4 +220,11 @@ since its ten-bar window still included the peak. The index combines relative
 volume and confirmation. Use the raw ratio to compare the magnitudes of
 individual bars.
 
+When the optional backend provides at least one valid reading, the offline
+HTML chart adds **Unusual volume** to the existing indicator controls.
+Use Tab and Enter or click the button. The pane keeps the time window and
+the current candle, displays the selected reading in both themes and exports
+the active view to PNG. The tooltip keeps the observed volume in its source
+unit and names the reason for an unavailable reading.
+
 [Русский](site/content/ru/scenario-guide.md#стресс-рынка)

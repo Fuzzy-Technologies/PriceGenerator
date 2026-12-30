@@ -151,6 +151,48 @@ test("the default Stress pane follows price and volume in both themes and throug
     controller.Dispose();
 });
 
+test("the optional volume evidence follows the existing pane and current UTC view", () => {
+    const spec = Spec(80);
+    spec.stress = spec.candles.map(() => [0.25, 1, 1]);
+    spec.pressure = spec.candles.map(() => [0, 0, 0]);
+    spec["unusual-volume"] = spec.candles.map(({volume}, index) => index < 51 ?
+        [null, volume, null, null, null, null, null, null, "warm-up"] :
+        [0.5, 4000000.125, 20, 20, 200000.00625, 199999.00625, 1, 0.000015, "spike"]);
+    const chart = NewChart(spec);
+    const container = {setAttribute(name, value) {this[name] = value;}};
+    const controller = adapter.CreateController(chart, spec, theme, branding, container,
+        {...Environment(), document: {createElement: () => Canvas()}});
+    const time = (index) => Date.parse(spec.candles[index].datetime);
+    try {
+        chart.dispatchAction({type: "dataZoom", startValue: time(45), endValue: time(65)});
+        const cursor = [];
+        chart.on("updateaxispointer", ({dataIndex}) => cursor.push(dataIndex));
+        chart.dispatchAction({type: "updateAxisPointer", x: chart.convertToPixel({xAxisIndex: 0}, time(55)), y: 200});
+        controller.SetFuzzyMode("unusual-volume");
+        assert.equal(cursor.at(-1), 55);
+        for (const background of [theme.background, "#ffffff"]) {
+            if (background !== theme.background) controller.SetTheme({...theme, background});
+            const options = chart.getOption();
+            const tooltip = (index) => options.tooltip[0].formatter([{axisValue: time(index), seriesName: "__pg_price"}]);
+            assert.equal(options.yAxis[2].name, "Unusual volume · score");
+            assert.equal(options.dataZoom[0].endValue, time(65));
+            assert.deepEqual(options.legend.at(-1).data, ["Unusual volume"]);
+            assert.equal(options.series.at(-1).data[50][1], null);
+            assert.deepEqual(options.series.at(-1).data[55], [time(55), .5]);
+            assert.match(tooltip(50), /needs 51 earlier bars/);
+            assert.match(tooltip(55), /Unusual volume: 0\.500 · spike\nObserved volume: 4000000\.125/);
+            assert.match(tooltip(55), /Reference median: 20/);
+            assert.match(container["aria-label"], /Unusual volume/);
+        }
+        controller.SetFuzzyMode("pressure");
+        assert.equal(chart.getOption().yAxis[2].name, "Bulls/Bears");
+        controller.Reset();
+        assert.equal(chart.getOption().yAxis[2].name, "Market Stress");
+    } finally {
+        controller.Dispose();
+    }
+});
+
 test("the offline Bulls/Bears switch keeps the viewport and selected candle through both directions", () => {
     const spec = Spec(80);
     spec.stress = spec.candles.map((_, index) => index < 59 ? [null, null, null] : [0.75, 2, 2]);

@@ -209,6 +209,11 @@ observed and reference volumes, the unclipped relative deviation, a status
 and a score from 0.25 to 0.75. Price range and chart scaling leave this volume
 diagnostic unchanged. [Rules and scalar trace](../../../fuzzy-diagnostics.md#unusual-volume).
 
+On the offline HTML chart, select **Unusual volume** with Tab and Enter or
+click it. The button appears when the optional backend has at least one
+score to show. Hover a candle for the original volume, baseline and reason
+for an unavailable score. **Export PNG** uses the active indicator.
+
 ## Use research APIs with explicit assumptions
 
 - [Calibration, bootstrap and scripted stress](https://fuzzy-technologies.com/PriceGenerator/en/reference/#research)
