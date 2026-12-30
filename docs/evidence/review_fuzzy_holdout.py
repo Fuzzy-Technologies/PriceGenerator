@@ -16,6 +16,7 @@ from pricegenerator.scenarios.spec import ScenarioSpec
 
 
 _PROTOCOL = Path(__file__).with_name("fuzzy-holdout-protocol-v1.json")
+_WINDOW_COUNTS = ("eligible_bars", "warmup_bars", "zero_baseline_bars", "nonfinite_bars", "missing_bars", "unclosed_bars")
 
 
 def _Require(condition: bool, message: str) -> None:
@@ -26,15 +27,113 @@ def _Require(condition: bool, message: str) -> None:
 
 
 def _Read(data: bytes, kind: str) -> dict:
-    """Read versioned records without accepting nonfinite numeric tokens."""
+    """Read versioned records with unambiguous fields and finite numbers."""
 
-    def Nonfinite(value: str) -> None:
-        raise ValueError(f"nonfinite evidence value: {value}")
+    def Unique(pairs: list[tuple[str, object]]) -> dict:
+        record = {}
 
-    record = json.loads(data, parse_constant=Nonfinite)
+        for key, value in pairs:
+            _Require(key not in record, f"duplicate evidence key: {key}")
+            record[key] = value
+
+        return record
+
+    def Finite(value: str) -> float:
+        number = float(value)
+        _Require(isfinite(number), f"nonfinite evidence value: {value}")
+
+        return number
+
+    record = json.loads(data, object_pairs_hook=Unique, parse_float=Finite, parse_constant=Finite)
     _Require(isinstance(record, dict) and record.get("kind") == kind and
              type(record.get("version")) is int and record["version"] == 1, f"unsupported {kind} record")
     return record
+
+
+def _Count(record: dict, key: str) -> int:
+    """Read a nonnegative count with an exact JSON integer type."""
+
+    value = record.get(key)
+    _Require(type(value) is int and value >= 0, f"invalid evidence count: {key}")
+
+    return value
+
+
+def _CheckWindow(window: dict, phase_start: int, phase_end: int, observed: int, completed: int) -> bool:
+    """Check that eligible and excluded bars partition the target's full window."""
+
+    start, end = (_Count(window, key) for key in ("start_bar", "end_bar"))
+    counts = {key: _Count(window, key) for key in _WINDOW_COUNTS}
+    target = window["target"]
+    span = end - start
+    _Require(start == phase_start + _Count(target, "start_bar") and end == phase_start + _Count(target, "end_bar")
+             and end <= phase_end, "target window span differs from its declared phase window")
+    _Require(span > 0 and sum(counts.values()) == span, "target window bar counts do not match its span")
+    closed_end = min(end, completed)
+    missing = max(0, closed_end - max(start, observed))
+    unclosed = end - max(start, closed_end)
+    _Require(counts["missing_bars"] == missing and counts["unclosed_bars"] == unclosed,
+             "target window missing or unclosed counts do not match observed bars")
+    eligible = counts["eligible_bars"]
+    coverage = window["coverage"]
+    _Require(type(coverage) in (float, int) and coverage == eligible / span, "target window coverage does not match eligible bars")
+    minimum = _Count(target, "minimum_eligible")
+    _Require(0 < minimum <= span, "target window minimum eligible count is outside its span")
+    status = window["status"]
+    _Require(status in ("met", "missed", "unassessable"), "unknown target window status")
+
+    if status == "unassessable":
+        _Require(window["observed"] is None and window["residual"] is None, "unassessable target window has a measurement")
+
+        return False
+
+    _Require(eligible >= minimum and not missing and not unclosed, "assessed target window has insufficient eligible bars")
+    _Require(type(window["observed"]) in (float, int) and type(window["residual"]) in (float, int),
+             "assessed target window is missing a numeric measurement")
+
+    return True
+
+
+def _CheckScore(score: dict) -> None:
+    """Reconcile phase lengths, score counts and the availability of the aggregate."""
+
+    observed = _Count(score, "observed_bars")
+    completed = _Count(score, "completed_bars")
+    phase_end = total = assessed = 0
+
+    for index, phase in enumerate(score["phases"]):
+        start = _Count(phase, "start_bar")
+        end = _Count(phase, "end_bar")
+        _Require(_Count(phase, "phase") == index and start == phase_end and end > start, "invalid scored phase range")
+        windows = phase["windows"]
+        total += len(windows)
+        assessed += sum(_CheckWindow(window, start, end, observed, completed) for window in windows)
+        phase_end = end
+
+    _Require(max(observed, completed) <= phase_end and (score["as_of"] is not None or observed == completed),
+             "scored path counts do not match its closed observation range")
+    _Require(_Count(score, "total_windows") == total > 0 and _Count(score, "assessed_windows") == assessed,
+             "score window counts do not match its target results")
+    _Require((score["objective"] is None) == (assessed != total), "score objective availability does not match assessed windows")
+
+
+def _CheckCounts(record: object) -> None:
+    """Check counters and score-window coverage in tuning, paired and diagnostic evidence."""
+
+    if isinstance(record, list):
+        for child in record:
+            _CheckCounts(child)
+
+    elif isinstance(record, dict):
+        for key in ("count", "unavailable", "fully_assessed_pairs", "direction_successes"):
+            if key in record:
+                _Count(record, key)
+
+        if "total_windows" in record or "assessed_windows" in record:
+            _CheckScore(record)
+
+        for child in record.values():
+            _CheckCounts(child)
 
 
 def _Tuning(protocol: dict, baseline: ScenarioSpec, selected: ScenarioSpec, evidence: dict) -> list[dict]:
@@ -46,6 +145,7 @@ def _Tuning(protocol: dict, baseline: ScenarioSpec, selected: ScenarioSpec, evid
     records = evidence["records"]
     bounds = [ControlBound(**bound) for bound in protocol["bounds"]]
     targets = PhaseTargets.FromDict(protocol["targets"])
+    expected_windows = [asdict(target) for target in sorted(targets.windows, key=lambda target: target.phase)]
     _Require([entry["seed"] for entry in records] == tuning["seeds"], "tuning seed partition mismatch")
     spec_by_trial = {name: _Candidate(baseline, changes) for name, changes in trials}
     losses = {name: [] for name, _ in trials}
@@ -63,11 +163,17 @@ def _Tuning(protocol: dict, baseline: ScenarioSpec, selected: ScenarioSpec, evid
                  [row["index"] for row in saved] == list(range(len(saved))), "tuning trial order changed")
         for (name, changes), row in zip(trials[:len(saved)], saved, strict=True):
             _Require(tuple(ControlChange(**values) for values in row["changes"]) == changes, "tuning candidate changes differ")
-            assessed = row["status"] == "assessed" and _Covered(row["score"], tuning["minimum_coverage_per_window"])
+            score = row["score"]
+
+            if score is not None:
+                scored_windows = [window["target"] for phase in score["phases"] for window in phase["windows"]]
+                _Require(scored_windows == expected_windows, "tuning scored windows differ from the frozen targets")
+
+            assessed = row["status"] == "assessed" and _Covered(score, tuning["minimum_coverage_per_window"])
             if assessed:
                 expected = CompileScenario(replace(spec_by_trial[name], seed=seed)).fingerprint
                 _Require(row["plan_fingerprint"] == expected, "assessed tuning candidate plan differs")
-                losses[name].append(row["score"]["objective"])
+                losses[name].append(score["objective"])
 
     minimum = len(records) if tuning["require_all_seeds"] else 1
     objectives = {name: mean(values) if len(values) >= minimum else None for name, values in losses.items()}
@@ -154,6 +260,8 @@ def Review(protocol_bytes: bytes, selection_bytes: bytes, selected_bytes: bytes,
     protocol = _Read(protocol_bytes, "fuzzy_wave_holdout_protocol")
     selection = _Read(selection_bytes, "fuzzy_wave_selection")
     holdout = _Read(holdout_bytes, "fuzzy_wave_holdout")
+    _CheckCounts(selection)
+    _CheckCounts(holdout)
     baseline = ScenarioSpec.FromDict(protocol["baseline"])
     selected = ScenarioSpec.FromDict(_Read(selected_bytes, "scenario"))
     digest = sha256(protocol_bytes).hexdigest()
@@ -203,11 +311,42 @@ def _Exercise(inputs: tuple[bytes, ...], report: dict) -> list[str]:
     omitted_path = _Read(holdout, "fuzzy_wave_holdout")
     omitted_path["records"].pop()
     missing_path = json.dumps(omitted_path).encode()
-    cases = ((inputs[:2] + (selected + b"\n", holdout), "frozen portable scenario bytes differ"),
-             ((protocol, selection, selected, mislabeled), "held-out decision differs"),
-             ((protocol, selection, selected, bad_gates), "held-out gates differ"),
-             ((protocol, bad_baseline, selected, holdout), "tuning baseline changed"),
-             ((protocol, selection, selected, missing_path), "held-out seed partition mismatch"))
+    ambiguous = b'{"gates":null,' + holdout.lstrip()[1:]
+    malformed = _Read(holdout, "fuzzy_wave_holdout")
+    encoded = json.dumps(malformed, separators=(",", ":")).encode()
+    nested = encoded.replace(b'"coverage":1.0', b'"coverage":1.0,"coverage":1.0', 1)
+    infinite = encoded.replace(b'"coverage":1.0', b'"coverage":1e309', 1)
+    nan = encoded.replace(b'"coverage":1.0', b'"coverage":NaN', 1)
+    window = malformed["records"][0]["selected"]["score"]["phases"][0]["windows"][0]
+    window["coverage"] = 2.0
+    impossible_coverage = json.dumps(malformed).encode()
+    window.update(coverage=1.0, missing_bars=-1)
+    negative_count = json.dumps(malformed).encode()
+    span = window["end_bar"] - window["start_bar"]
+    window.update(coverage=1 / span, eligible_bars=1, warmup_bars=span - 1, missing_bars=0)
+    insufficient_count = json.dumps(malformed).encode()
+    short_tuning = _Read(selection, "fuzzy_wave_selection")
+    tuning_score = short_tuning["selection"]["records"][0]["trace"]["trials"][0]["score"]
+    tuning_score["assessed_windows"] = 1
+    too_few_windows = json.dumps(short_tuning).encode()
+    holdout_cases = (
+        (ambiguous, "duplicate evidence key: gates"),
+        (nested, "duplicate evidence key: coverage"),
+        (infinite, "nonfinite evidence value: 1e309"),
+        (nan, "nonfinite evidence value: NaN"),
+        (impossible_coverage, "target window coverage does not match eligible bars"),
+        (negative_count, "invalid evidence count: missing_bars"),
+        (insufficient_count, "assessed target window has insufficient eligible bars"),
+    )
+    cases = (
+        (inputs[:2] + (selected + b"\n", holdout), "frozen portable scenario bytes differ"),
+        (inputs[:3] + (mislabeled,), "held-out decision differs"),
+        (inputs[:3] + (bad_gates,), "held-out gates differ"),
+        ((protocol, bad_baseline, selected, holdout), "tuning baseline changed"),
+        (inputs[:3] + (missing_path,), "held-out seed partition mismatch"),
+        ((protocol, too_few_windows, selected, holdout), "score window counts do not match its target results"),
+        *((inputs[:3] + (data,), reason) for data, reason in holdout_cases),
+    )
     for evidence, reason in cases:
         try:
             Review(*evidence)
