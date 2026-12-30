@@ -61,9 +61,9 @@ jobs:
           python tools/release_verify.py --artifacts dist
           cat dist/SHA256SUMS
       - name: Test actual core and export artifacts in clean environments
-        run: python tools/release_install.py dist
+        run: python tools/release_install.py dist --reports ci-reports
       - name: Test the installed scalar fuzzy extra in clean environments
-        run: python tools/release_install.py dist --fuzzy
+        run: python tools/release_install.py dist --fuzzy --reports ci-reports
       - name: Retain build and test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -139,7 +139,15 @@ jobs:
           python -m pip install -r requirements/ci.txt
           python -m build
           python tools/release_verify.py --artifacts dist
-          python tools/release_install.py dist
+          python tools/release_install.py dist --reports ci-reports
+      - name: Retain Windows installed acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: installed-acceptance-python-${{ matrix.python-version }}
+          path: ci-reports/
+          if-no-files-found: warn
+          retention-days: 14
 
   installed-workbench:
     name: Workbench on ${{ matrix.os }}
@@ -175,7 +183,7 @@ jobs:
           if grep -q '^def ExportScenario(' pricegenerator/streaming.py; then
             export PRICEGENERATOR_WORKBENCH_LONG=1
           fi
-          python -I -m pytest -q --import-mode=importlib tests/test_workbench.py
+          python -I -m pytest -q --import-mode=importlib --acceptance-profile=terminal --acceptance-interface=workbench --acceptance-artifact="${wheel[0]}" --acceptance-report=ci-reports/acceptance-workbench tests/test_workbench.py
       - name: Check redirected comparison reports on Windows
         if: runner.os == 'Windows'
         env:
@@ -190,7 +198,7 @@ jobs:
           python -m pip install -c requirements/modern.txt "${wheel[0]}[terminal-png]"
           python -m pip check
           python -I -c "import resvg_py, textual_image.widget"
-          python -I -m pytest -q --import-mode=importlib tests/test_workbench.py -k PNG
+          python -I -m pytest -q --import-mode=importlib --acceptance-profile=terminal-png --acceptance-case=workbench.png-preview --acceptance-artifact="${wheel[0]}" --acceptance-report=ci-reports/acceptance-workbench-png tests/test_workbench.py -k PNG
       - name: Drive the installed app through Windows ConPTY
         if: runner.os == 'Windows'
         env:
@@ -200,3 +208,11 @@ jobs:
           python -m pip install pywinpty==3.1.2 pyte==0.8.2 wcwidth==0.9.6
           python -m pip check
           python -I tools/workbench_windows.py
+      - name: Retain Workbench acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: workbench-acceptance-${{ matrix.os }}
+          path: ci-reports/
+          if-no-files-found: warn
+          retention-days: 14

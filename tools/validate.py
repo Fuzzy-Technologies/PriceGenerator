@@ -37,7 +37,8 @@ def Main() -> None:
     Run("tools.api_reference", "--check-copy")
 
     if arguments.tests:
-        Run("pytest", "-q", *arguments.tests)
+        acceptance_report = (f"--acceptance-report={reports / 'acceptance-source'}",) if reports else ()
+        Run("pytest", "-q", *arguments.tests, *acceptance_report)
 
         return
 
@@ -48,6 +49,7 @@ def Main() -> None:
     suite_reports = (
         f"--junitxml={reports / 'package-tests.xml'}",
         f"--cov-report=json:{reports / 'coverage.json'}",
+        f"--acceptance-report={reports / 'acceptance-source'}",
     ) if reports else ()
     Run("pytest", "-q", "tests", "--cov=pricegenerator", "--cov-branch",
         "--cov-fail-under=90", "--cov-report=term-missing", *suite_reports)
