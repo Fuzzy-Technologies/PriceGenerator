@@ -226,4 +226,20 @@ python -m tools.benchmark_parquet --model regime_v2 --rows 10000 --repeats 3
 python -m pytest -q tests/test_benchmark_parquet.py
 ```
 
+### Review a saved similarity report in the Workbench
+
+With the optional `terminal` extra installed, open the JSON created by
+the scenario evaluation.
+
+```sh
+python -m pricegenerator.workbench.similarity similarity.json
+```
+
+Use Left and Right to switch comparison methods, Up and Down to select a
+metric, and Enter to see each seed's estimate, tolerance and reason.
+I opens the report's limitations. The viewer reads the saved results
+offline. Missing activity remains unassessed. The quantiles describe how
+generated paths differ, while training estimation uncertainty is recorded
+separately in the JSON report.
+
 [Русский](../ru/experiments.md)
