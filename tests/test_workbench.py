@@ -864,3 +864,124 @@ def test_WaveKeyboardRecoveryAndReflow(tmp_path, monkeypatch):
             await pilot.press("ctrl+q")
 
     asyncio.run(Check())
+
+
+@TERMINAL
+def test_WavePNGPreviewUsesExactBoundedScenario(tmp_path, monkeypatch):
+    """Render the canonical prefix, preserve it through layout changes and clear it on edits."""
+
+    pytest.importorskip("resvg_py")
+    pytest.importorskip("PIL")
+    import pandas as pd
+    from textual.widgets import Input, Static
+
+    from pricegenerator.workbench import app as terminal
+
+    class PreviewWidget(Static):
+        """Measure PNG geometry through the same terminal widget interface."""
+
+        image = None
+
+        def get_content_width(self, container, viewport):
+            """Use the region passed to the actual adapter."""
+
+            return container.width
+
+    monkeypatch.setattr(terminal, "ProbeImageWidget", lambda: (PreviewWidget, ""))
+    monkeypatch.chdir(tmp_path)
+    rendered = []
+    rasterizer = terminal.RasterizePreview
+
+    def Rasterize(data):
+        """Record projected chart input and render the actual offline PNG."""
+
+        rendered.append(data)
+        return rasterizer(data)
+
+    monkeypatch.setattr(terminal, "RasterizePreview", Rasterize)
+
+    async def Check():
+        """Use an editable draft with the experiment's sub-millisecond start."""
+
+        app = terminal.WaveLayoutTrial("compact", preview="png")
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            image = app.query_one("#trial-preview-image", PreviewWidget)
+            caption = app.query_one("#trial-preview-caption", Static)
+            status = app.query_one("#trial-status", Static)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready" and image.display)
+            assert "Scenario OHLCV · 48 of 300 · PNG" in caption.render().plain
+            assert image.image.size == (720, 440)
+            assert app._preview.datetime.iat[0].microsecond == 123456
+            expected = app._preview.assign(datetime=app._preview.datetime.dt.floor("ms"))
+            pd.testing.assert_frame_equal(rendered[0], expected, check_exact=True)
+
+            old_raster = image.image
+            await pilot.resize_terminal(120, 32)
+            await pilot.press("f7")
+            assert image.display and image.image is old_raster, "Layout or resize replaced the frozen raster"
+            assert app.focused.id == "trial-phase-list"
+            assert len(rendered) == 1
+
+            await pilot.press("p")
+            app.screen.query_one("#wave-source", Input).value = "up:19,down:25,sideways:33"
+            await pilot.press("enter")
+            await _WaitFor(pilot, lambda: app._draft.Snapshot().spec.horizon == 77 and not image.display)
+            assert image.image is None and not caption.display
+            assert "F2 previews this scenario" in app.query_one("#trial-preview", Static).render().plain
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready" and image.display)
+            assert "Scenario OHLCV · 48 of 77 · PNG" in caption.render().plain
+            assert image.image is not old_raster and len(rendered) == 2
+            assert [len(frame) for frame in rendered] == [48, 48]
+            await pilot.press("ctrl+q")
+
+    asyncio.run(Check())
+
+
+@TERMINAL
+@pytest.mark.parametrize("reason", ["PNG disabled by NO_COLOR", "PNG needs Sixel", "PNG rendering failed"])
+def test_WavePreviewFallsBackToMeasuredText(monkeypatch, reason):
+    """Keep the same prefix and navigation when probing or rasterization fails."""
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench import app as terminal
+
+    if reason == "PNG disabled by NO_COLOR":
+        monkeypatch.setenv("NO_COLOR", "1")
+
+    elif reason == "PNG needs Sixel":
+        monkeypatch.setattr(terminal, "ProbeImageWidget", lambda: (None, reason))
+
+    else:
+        class PreviewWidget(Static):
+            """Expose image state where the requested backend normally writes."""
+
+            image = None
+
+        def Fail(_frame):
+            """Simulate an unavailable raster backend after a successful probe."""
+
+            raise OSError("test raster failure")
+
+        monkeypatch.setattr(terminal, "ProbeImageWidget", lambda: (PreviewWidget, ""))
+        monkeypatch.setattr(terminal, "RasterizePreview", Fail)
+
+    async def Check():
+        """Keep both measured OHLCV and the symbolic plan visible in either layout."""
+
+        app = terminal.WaveLayoutTrial("split", preview="png")
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            preview = app.query_one("#trial-preview", Static)
+            status = app.query_one("#trial-status", Static)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready" and reason in preview.render().plain)
+            assert "Scenario OHLCV · 48 of 300" in preview.render().plain
+            assert "█ up" in preview.render().plain
+            await pilot.resize_terminal(120, 32)
+            await pilot.press("f7")
+            assert reason in preview.render().plain and app.focused.id == "trial-phase-list"
+            await pilot.press("ctrl+q")
+
+    asyncio.run(Check())

@@ -56,6 +56,16 @@ _SCENARIO_HEADING = "[Scenario]   Tab / Shift+Tab Edit fields"
 type _DraftState = tuple[str, str, str, str, str, str, int]
 
 
+def _PreviewImage(data: DataFrame):
+    """Keep the text preview usable if the optional raster backend fails."""
+
+    try:
+        return RasterizePreview(data)
+
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return None
+
+
 class Progress(Message):
     """Carry one observed chunk boundary from the worker to the event loop."""
 
@@ -481,11 +491,7 @@ class Workbench(App[None]):
         if self._image_widget is None:
             return data, None
 
-        try:
-            return data, RasterizePreview(data)
-
-        except (ImportError, OSError, RuntimeError, ValueError):
-            return data, None
+        return data, _PreviewImage(data)
 
     def action_save(self) -> None:
         """Request a full canonical CSV and replay manifest."""
@@ -829,6 +835,8 @@ class WaveLayoutTrial(App[None]):
     #trial-preview { width: 1fr; height: 1fr; border: solid #00f6ff; padding: 0 1;
                      text-wrap: nowrap; text-overflow: clip; }
     #trial-preview:focus { border: solid #ffdf87; }
+    #trial-preview-caption { height: 2; }
+    #trial-preview-image { width: auto; height: auto; max-width: 100%; max-height: 18; }
     #trial-output-row { height: 1; }
     #trial-output-row Label { width: 14; }
     #trial-output { width: 1fr; }
@@ -836,7 +844,7 @@ class WaveLayoutTrial(App[None]):
     """
     _START = "2026-01-03T05:30:00.123456+05:30"
 
-    def __init__(self, layout: str, *, spec: ScenarioSpec | None = None) -> None:
+    def __init__(self, layout: str, *, spec: ScenarioSpec | None = None, preview: str = "text") -> None:
         """Use the selected layout and the supplied preset or standard example."""
 
         super().__init__()
@@ -853,6 +861,7 @@ class WaveLayoutTrial(App[None]):
         self._rendered_revision = self._draft.Revision()
         self._syncing_list = False
         self._preset_path = "waves.preset.json"
+        self._image_widget, self._png_notice = ProbeImageWidget() if preview == "png" else (None, "")
         self._preview: DataFrame | None = None
         self._preview_worker: Worker | None = None
         self._requested_revision: int | None = None
@@ -881,7 +890,13 @@ class WaveLayoutTrial(App[None]):
                 yield ListView(*(ListItem(Label(markup=False)) for _ in spec.phases), id="trial-phase-list")
                 yield Static(id="trial-details", markup=False)
 
-            yield WaveTrialPreview(id="trial-preview", markup=False)
+            with WaveTrialPreview(id="trial-preview", markup=False):
+                if self._image_widget is not None:
+                    caption = Static(id="trial-preview-caption", markup=False)
+                    image = self._image_widget(id="trial-preview-image")
+                    caption.display = image.display = False
+                    yield caption
+                    yield image
 
         yield Horizontal(Label("Output prefix"), Input("waves", id="trial-output", compact=True), id="trial-output-row")
         yield Static("Ready", id="trial-status", markup=False)
@@ -935,6 +950,7 @@ class WaveLayoutTrial(App[None]):
             self._preview_revision = None
             self._pending_preview = None
             self._pending_confirmation = None
+            self._DrawPreview()
             phase_list = self.query_one("#trial-phase-list", ListView)
             self._syncing_list = True
 
@@ -1176,10 +1192,23 @@ class WaveLayoutTrial(App[None]):
 
         self._pending_preview = None
         self._requested_revision = revision
-        self._preview_worker = self.run_worker(partial(MakePreview, plan), thread=True, exit_on_error=False)
+        self._preview_worker = self.run_worker(partial(self._GenerateWavePreview, plan), thread=True, exit_on_error=False)
 
         if self._export_worker is None and self._pending_confirmation is None:
             self._SetWaveStatus("Generating preview…")
+
+    def _GenerateWavePreview(self, plan: ScenarioPlan):
+        """Generate one canonical prefix and display it at the raster clock precision."""
+
+        data = MakePreview(plan)
+
+        if self._image_widget is None:
+            return data, None
+
+        # Scenario clocks can retain microseconds. The raster display uses millisecond ticks.
+        display = data.assign(datetime=data["datetime"].dt.floor("ms"))
+
+        return data, _PreviewImage(display)
 
     def _SetWaveStatus(self, message: str) -> None:
         """Display status and errors in the same compact row in both layouts."""
@@ -1265,8 +1294,13 @@ class WaveLayoutTrial(App[None]):
 
             elif revision == current:
                 if event.state == WorkerState.SUCCESS:
-                    self._preview = worker.result
+                    self._preview, png = worker.result
                     self._preview_revision = revision
+
+                    if self._image_widget is not None:
+                        self.query_one("#trial-preview-image", self._image_widget).image = png
+                        self._png_notice = "PNG rendering failed" if png is None else ""
+
                     self._DrawPreview()
 
                 if self._export_worker is None and self._pending_confirmation is None:
@@ -1417,15 +1451,40 @@ class WaveLayoutTrial(App[None]):
             f"Plan · {total} bars   U Up  D Down  S Sideways\n{''.join(segments)}\n{marker} {count} of {total} calculated",
         )
         preview = self.query_one("#trial-preview", Static)
+        content = preview.content_size
+        data = self._preview
+        shown = False
 
-        if self._preview is None:
+        if self._image_widget is not None:
+            widget = self.query_one("#trial-preview-image", self._image_widget)
+            caption = self.query_one("#trial-preview-caption", Static)
+
+            if data is None and widget.image is not None:
+                widget.image = None
+
+            height = min(18, content.height - 2)
+            shown = widget.image is not None and content.width > 0 and height > 0
+            caption.display = widget.display = shown
+
+            if shown:
+                widget.styles.max_height = height
+                widget.styles.max_width = widget.get_content_width(Size(content.width, height), self.size)
+
+        if data is None:
             preview.update("F2 previews this scenario")
 
             return
 
-        content = preview.content_size
-        data = self._preview
+        title = f"Scenario OHLCV · {count} of {total}"
         summary = (f"O {data.open.iat[0]:.2f}  C {data.close.iat[-1]:.2f}  "
                    f"L {data.low.min():.2f}  H {data.high.max():.2f}")
-        chart = DrawCandles(data, content.width, max(2, content.height - 4))
-        preview.update(f"Scenario OHLCV · {count} of {total}\n{summary}\n{chart}")
+
+        if shown:
+            preview.update("")
+            caption.update(f"{title} · PNG\n{summary}")
+
+            return
+
+        notice = f"\n{self._png_notice}" if self._png_notice else ""
+        chart = DrawCandles(data, content.width, max(2, content.height - 4 - bool(notice)))
+        preview.update(f"{title}\n{summary}{notice}\n{chart}")

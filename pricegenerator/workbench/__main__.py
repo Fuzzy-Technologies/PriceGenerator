@@ -28,9 +28,6 @@ def Main() -> None:
     parser.add_argument("--wave-layout", choices=("compact", "split"), help="Open the wave editor in the chosen layout.")
     arguments = parser.parse_args()
 
-    if arguments.wave_layout and arguments.preview != "text":
-        parser.error("The wave editor uses text preview.")
-
     if find_spec("textual") is None:
         extra = "terminal-png" if arguments.preview == "png" else "terminal"
         parser.error(f"Install the optional workbench with pip install 'pricegenerator[{extra}]'.")
@@ -56,7 +53,12 @@ def Main() -> None:
         from pricegenerator.workbench.app import WaveLayoutTrial, Workbench
 
         try:
-            app = WaveLayoutTrial(arguments.wave_layout, spec=config) if arguments.wave_layout else Workbench(config, preview=arguments.preview)
+            if arguments.wave_layout:
+                app = WaveLayoutTrial(arguments.wave_layout, spec=config, preview=arguments.preview)
+
+            else:
+                app = Workbench(config, preview=arguments.preview)
+
             loop.run_until_complete(app.run_async())
 
         finally:
