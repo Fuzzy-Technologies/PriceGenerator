@@ -1,3 +1,8 @@
+---
+layout: default
+lang: en
+title: "Experimental fuzzy market diagnostics"
+---
 # Experimental fuzzy market diagnostics
 
 Install the optional scalar backend in a Python 3.13–3.15 environment.
