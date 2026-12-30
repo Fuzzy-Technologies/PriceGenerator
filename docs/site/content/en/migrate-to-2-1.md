@@ -15,6 +15,12 @@ redirect_from:
 | `v2.0.0` | GitHub test tag for the modern runtime at `83b1b75a99be06947a93314d6c2509a257ed6b3e`. |
 | `2.1.0`  | GitHub pre-release with Monte Carlo, optional fuzzy diagnostics, and faster exports.  |
 
+## Wave notation in the 2.4 preview
+
+The [wave editor examples](scenario-guide.md#wave-editor) use the explicit `--waves` option. Replace `/:50,\:100,-:150` with `up:50,down:100,sideways:150` for easier quoting. The aliases `u`, `d`, `n` and `no` still work. In PowerShell and POSIX shells pass the short spelling in single quotes. Use double quotes in cmd.exe. In Git Bash, set `MSYS2_ARG_CONV_EXCL='*'` for that command to avoid path conversion.
+
+A 2.3 preset has no scenario tag and keeps its existing behavior. For waves, choose **one** source, either `--waves` or `--config` with `"kind": "scenario"` and `"version": 1`. Change the seed inside a tagged preset and let the phase lengths determine the horizon. Keep the original run manifest for replay. A new interpretation of old shorthand does not reproduce an older generator's random stream.
+
 ## Moving a 1.4.93 project
 
 Keep the old environment, input files and outputs if you need to reproduce

@@ -11,6 +11,118 @@ redirect_from:
 
 Start with the [quick start](https://fuzzy-technologies.com/PriceGenerator/en/quick-start/) to create and open your first chart. [Release notes](release-2-3.md) · [2.2.1 archive](https://fuzzy-technologies.com/PriceGenerator/en/release-2-2/) · [Migration from earlier versions](https://fuzzy-technologies.com/PriceGenerator/en/migration/)
 
+## Build three phases with the 2.4 preview
+{: #wave-editor }
+
+Use the development build in a fresh directory. The examples below use the installed command and library together. Install the same build with the `terminal` extra for the keyboard steps. The stable 2.3.311 commands are described below this preview.
+
+**Choose how a phase ends.** To reach specific closes, save this file as `target.json`. The first 50 bars gain 8% from 100. The next 100 lose 6% from 108. The last 150 finish unchanged at 101.52. Returns compound from each new opening level. All three phases use total fractional targets.
+
+```json
+{
+  "kind": "scenario",
+  "version": 1,
+  "seed": 0,
+  "initial_price": 100,
+  "clock": {"kind": "regular", "start": "2025-01-06T10:00:00Z", "timeframe_seconds": 60},
+  "phases": [
+    {"bars": 50, "target_fraction": 0.08},
+    {"bars": 100, "target_fraction": -0.06},
+    {"bars": 150, "target_fraction": 0.0}
+  ]
+}
+```
+
+**Let the path vary.** The words and the shorthand below request per-bar log drift of +0.001, −0.001 and 0. A sideways phase still fluctuates. Equal seeds and clocks produce identical CSV files for the two spellings. Keep targets and drift in separate scenarios.
+
+```sh
+pricegenerator generate --waves 'up:50,down:100,sideways:150' --seed 0 --output history.csv
+pricegenerator generate --waves '/:50,\:100,-:150' --seed 0 --output short.csv
+pricegenerator generate --config target.json --output target.csv
+```
+
+### Fit a local reference
+
+Use the generated `history.csv` to check the workflow. For an actual study, replace it with **training bars only**. Use increasing UTC timestamps at a fixed interval, positive OHLC prices, a consistent adjustment basis and nonnegative volume. The header is `datetime,open,high,low,close,volume`. Supply a validated `ReferenceHistory` in Python to describe sessions or explicit units. Preserve closures as gaps. Never fill missing trades with fabricated prices.
+
+```sh
+pricegenerator fit --reference history.csv --output scenario.json --diagnostics fit.json
+```
+
+Inspect `fit.json` for the training interval, source digest, phase boundaries, effective counts, fallback choices and uncertainty conditional on these boundaries. Review short or constant phases before accepting them. Change parameters in `scenario.json`, then generate a new run. Only the editable file needs to travel. Keep the matching manifest for exact replay in the recorded environment. The fit command refuses existing destinations.
+
+```sh
+pricegenerator generate --config scenario.json --output synthetic.csv --manifest run.json
+pricegenerator replay run.json --chunk-size 37 --output replayed.csv
+```
+
+The default statistical fit estimates wave parameters. `--mode shape` preserves phase endpoints to explore the original path. With `--mode blocks`, pass the same `--reference history.csv` to both generation and replay. A different history invalidates this empirical configuration.
+
+### Edit one estimate and place a shock
+
+Run this script in the same directory. It changes only the first drift, saves the new configuration and independently uses the authored waves for a paired stress test. The scheduled Friday and Monday sessions contain 150 one-minute bars each. The 7% opening drop occurs at index 150, the first Monday bar. Both paths use the same random draws.
+
+```python
+from dataclasses import replace
+from datetime import datetime
+import json
+from pathlib import Path
+
+from pricegenerator.scenarios import (
+    CompileScenario, EventSpec, ScenarioSpec, SessionClockSpec, SessionWindow,
+)
+from pricegenerator.scenarios.fit import FitScenario
+from pricegenerator.scenarios.stress import CompareStress
+from pricegenerator.scenarios.waves import ParseWaves
+from pricegenerator.streaming import ExportScenario
+
+waves = ScenarioSpec(ParseWaves("up:50,down:100,sideways:150"), seed=0)
+ExportScenario(CompileScenario(waves), "api.csv", chunk_size=11)
+assert Path("api.csv").read_bytes() == Path("history.csv").read_bytes()
+
+fit = FitScenario("history.csv", seed=0)
+evidence = fit.Diagnostics()
+print(evidence["observations"], evidence["scope"])
+first, *rest = fit.spec.phases
+adjusted = replace(first, drift_log_return_per_bar=0.0005)
+edited = replace(fit.spec, phases=(adjusted, *rest))
+Path("edited.json").write_text(json.dumps(edited.ToDict()), encoding="utf-8")
+ExportScenario(CompileScenario(edited), "edited.csv", chunk_size=37)
+
+calendar = SessionClockSpec((
+    SessionWindow(datetime.fromisoformat("2025-03-07T10:00Z"),
+                  datetime.fromisoformat("2025-03-07T12:30Z")),
+    SessionWindow(datetime.fromisoformat("2025-03-10T10:00Z"),
+                  datetime.fromisoformat("2025-03-10T12:30Z")),
+), timeframe_seconds=60)
+base = replace(waves, clock=calendar)
+shock = replace(base, events=(EventSpec("opening_gap", 150, -0.07),))
+pair = CompareStress(CompileScenario(base), CompileScenario(shock))
+assert pair.first_changed_bar == 150
+print(pair.drawdown_difference)
+```
+
+### Workbench gallery
+
+1. Run `python -m pricegenerator.workbench --wave-layout auto`. Press **P**, paste `up:37,down:21,sideways:19`, press **Enter**, then **F2**. The strip spans all 77 bars. The price panel computes only the first 48, including the first reversal. Pasting changes phases and keeps the editor's clock and seed. Open the same JSON on both interfaces for a byte comparison.
+2. Select a row with **↑/↓**. **Enter** edits length and return, **A** adds a phase, **D** duplicates it, **Shift+↑/↓** moves it, and **Delete** removes it. **Ctrl+Z** undoes a change. The automatic layout switches at 100 columns. **F7** selects a layout manually for the rest of the session.
+
+![80 × 24. Compact view of the complete plan and the first 48 of 77 bars](../../../assets/preview-2-4/waves-77.svg)
+
+3. Press **F8**, enter the path to your reference and confirm. A successful fit replaces the draft in one undoable step. A missing file keeps the previous draft. **F9** shows origins, uncertainty and the complete configuration. Press **Esc** to return, edit one row and refresh with **F2**. The following views use a separate 160-bar test file.
+
+![120 × 32. Phase two in a fitted 160-bar scenario](../../../assets/preview-2-4/fitted-160.svg)
+
+![Fit details for phase two, including source identity and sample counts](../../../assets/preview-2-4/fitted-details.svg)
+
+4. **F5** saves an editable preset. **F6** reopens it. Use **Tab** to set a fresh output prefix. **F3** exports the full CSV and run manifest, **F4** creates offline HTML up to 25,000 bars. **Esc** cancels a running operation, **Ctrl+Q** exits. Reopen with `python -m pricegenerator.workbench --config edited.json`.
+
+### What the fit can establish
+
+Reserve later data before choosing boundaries or controls. Freeze the evaluation seeds and tolerances, then score the later bars once against simple baselines. In a daily AFLT example fitted on 1,010 sessions in 2016–2019 the descriptive log-price RMSE was 0.0199 versus 0.0301 for equal windows. On the separate 250 sessions of 2020, continuing the final regime passed 7 of 22 measures, failed 14 and left one unevaluated. An independent resampling baseline passed 9. Tail and drawdown checks failed. Treat the fitted file as an editable test scenario. The training fit cannot establish predictive skill or market equivalence.
+
+For an inline candle and volume image, install the same build with `terminal-png` and run `python -m pricegenerator.workbench --wave-layout auto --preview png` in a Sixel terminal. If the probe fails or `NO_COLOR=1` is set, the editor uses text. The image uses millisecond display ticks. CSV and replay retain the original timestamps.
+
 ## Choose a first experiment
 
 - **Test a CSV importer.** Generate 240 candles with a fixed seed, save the manifest and replay the same file after a code change.

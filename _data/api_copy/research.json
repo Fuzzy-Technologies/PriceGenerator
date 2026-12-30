@@ -19,6 +19,18 @@
     "fuzzy_diagnostics": {
       "en": "Describe observed volatility and trading activity relative to their baselines using four experimental Mamdani rules. The result includes a stress index and the strength of each rule. Requires the fuzzy extra and Python 3.13 or later within the supported versions.",
       "ru": "Сравните наблюдаемую волатильность и торговую активность с их базовыми уровнями. Экспериментальная модель Мамдани рассчитывает индекс напряжённости рынка и показывает, насколько выполнилось условие каждого из четырёх правил. Нужен пакет с дополнением fuzzy и поддерживаемая версия Python начиная с 3.13."
+    },
+    "trend_diagnostics": {
+      "en": "Prepare direction-independent close-path evidence for trend diagnostics.",
+      "ru": "Оценка прямолинейности движения на двух интервалах без привязки к направлению."
+    },
+    "volume_diagnostics": {
+      "en": "Describe exceptional volume on completed bars independently of prices.",
+      "ru": "Сравнение текущего объёма с предшествующими наблюдениями. Цена в оценку не входит."
+    },
+    "directional_evidence": {
+      "en": "Expose the observable evidence that can lead to neutral directional pressure.",
+      "ru": "Наблюдаемые составляющие давления покупателей и продавцов."
     }
   },
   "symbols": {
@@ -245,6 +257,50 @@
     "fuzzy_diagnostics.FUZZYROUTINES_VERSION": {
       "en": "Exact FuzzyRoutines version required by the diagnostic engine (2.1.0).",
       "ru": "Точная версия FuzzyRoutines, с которой работает диагностика (2.1.0)."
+    },
+    "trend_diagnostics.DEFAULT_SHORT_WINDOW": {
+      "en": "Default number of bars in the short window.",
+      "ru": "Число наблюдений в коротком окне по умолчанию."
+    },
+    "trend_diagnostics.DEFAULT_LONG_WINDOW": {
+      "en": "Default number of bars in the long window.",
+      "ru": "Число наблюдений в длинном окне по умолчанию."
+    },
+    "trend_diagnostics.TrendPathEvidence": {
+      "en": "Return absolute close-path efficiency on two aligned trailing windows.",
+      "ru": "Возвращает долю чистого движения в пройденном пути для двух окон. Единичный скачок тоже может дать единицу."
+    },
+    "volume_diagnostics.PROFILE_ID": {
+      "en": "Version of the unusual-volume rule set.",
+      "ru": "Версия правил выявления необычного объёма."
+    },
+    "volume_diagnostics.REFERENCE_WINDOW": {
+      "en": "Number of preceding bars used for the reference median.",
+      "ru": "Число предыдущих свечей для опорной медианы."
+    },
+    "volume_diagnostics.CONTEXT_WINDOW": {
+      "en": "Number of recent bars used for confirmation.",
+      "ru": "Длина короткого окна для подтверждения всплеска."
+    },
+    "volume_diagnostics.VolumeDiagnostic": {
+      "en": "Keep scalar volume evidence, status and the evaluated fuzzy rules.",
+      "ru": "Содержит объём, две медианы, относительное отклонение и обоснование результата."
+    },
+    "volume_diagnostics.VolumeDiagnostic.ToDict": {
+      "en": "Return a detached JSON-compatible scalar report.",
+      "ru": "Возвращает сведения об оценке для сохранения."
+    },
+    "volume_diagnostics.DiagnoseUnusualVolume": {
+      "en": "Trace one already prepared bar and its two earlier activity medians.",
+      "ru": "Показывает срабатывание правил для одного наблюдения и двух заранее рассчитанных медиан."
+    },
+    "volume_diagnostics.UnusualVolume": {
+      "en": "Return original UTC timestamps, observed activity and its causal diagnostics.",
+      "ru": "Рассчитывает оценки по свечам. Текущий объём не входит в базу сравнения."
+    },
+    "directional_evidence.DirectionalEvidence": {
+      "en": "Return pre-inference directional balances, opposition and move origins.",
+      "ru": "Показывает согласованность изменений закрытия и тел свечей до применения нечётких правил."
     }
   },
   "terms": {
@@ -987,6 +1043,70 @@
     "fuzzy_diagnostics.DiagnoseRegime.activity_ratio": {
       "en": "Observed trading activity divided by a positive baseline of the same kind, for example mean volume per bar divided by reference mean volume. Supply a finite nonnegative ratio.",
       "ru": "Отношение наблюдаемой торговой активности к положительному базовому уровню той же величины. Например, средний объём бара за текущий период делится на средний объём бара за базовый период. Требуется конечное неотрицательное число."
+    },
+    "short_window": {
+      "en": "Short lookback in bars",
+      "ru": "Короткое окно в свечах"
+    },
+    "long_window": {
+      "en": "Long lookback in bars",
+      "ru": "Длинное окно в свечах"
+    },
+    "profile_id": {
+      "en": "Versioned rule identifier",
+      "ru": "Идентификатор версии правил"
+    },
+    "fuzzyroutines_version": {
+      "en": "Installed FuzzyRoutines version",
+      "ru": "Установленная версия FuzzyRoutines"
+    },
+    "method": {
+      "en": "Calculation method",
+      "ru": "Метод расчёта"
+    },
+    "volume": {
+      "en": "Volume in the stated units",
+      "ru": "Объём в заданных единицах"
+    },
+    "reference_volume": {
+      "en": "Trailing median excluding this bar",
+      "ru": "Медиана объёма без текущей свечи"
+    },
+    "prior_median_volume": {
+      "en": "Median of the most recent prior volumes",
+      "ru": "Медиана объёмов ближайших предыдущих свечей"
+    },
+    "volume_ratio": {
+      "en": "Observed volume divided by the reference",
+      "ru": "Отношение объёма к опорному значению"
+    },
+    "relative_deviation": {
+      "en": "Volume ratio minus one",
+      "ru": "Отношение объёмов минус единица"
+    },
+    "prior_activity_ratio": {
+      "en": "Recent median relative to the reference",
+      "ru": "Отношение недавней медианы к опорной"
+    },
+    "confirmation_ratio": {
+      "en": "Prior activity supporting the current jump",
+      "ru": "Подтверждение текущего скачка предыдущей активностью"
+    },
+    "status": {
+      "en": "Outcome or availability",
+      "ru": "Результат или доступность"
+    },
+    "score": {
+      "en": "Measured score",
+      "ru": "Полученная оценка"
+    },
+    "input_grades": {
+      "en": "Membership grades of the inputs",
+      "ru": "Степени принадлежности входных значений"
+    },
+    "rules": {
+      "en": "Rule activation evidence",
+      "ru": "Сведения о срабатывании правил"
     }
   }
 }

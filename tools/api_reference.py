@@ -100,6 +100,15 @@ def Entry(node: ast.FunctionDef | ast.ClassDef, module: str, parent: str = "") -
             returns = " -> " + ast.unparse(node.returns)
     else:
         fields = [s for s in node.body if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)]
+        if module.startswith("scenarios."):
+            fields = [
+                item for item in fields if not item.target.id.startswith("_")
+                and not (isinstance(item.value, ast.Call) and any(
+                    kw.arg == "init" and isinstance(kw.value, ast.Constant) and kw.value.value is False
+                    for kw in item.value.keywords
+                ))
+            ]
+
         parts = [ast.unparse(field) for field in fields]
         names = [field.target.id for field in fields]
         kind = "class"
@@ -114,7 +123,7 @@ def Entry(node: ast.FunctionDef | ast.ClassDef, module: str, parent: str = "") -
 
 
 def Inventory(sources: dict[str, str], version: str = VERSION) -> dict:
-    """Index all public definitions and resolve the two published import facades."""
+    """Index the public definitions and resolve the package import facades."""
     modules, aliases = {}, {}
     public_paths = {path for path in sources if not any(piece.startswith("_") for piece in path.split("/"))}
     public_paths.add("rendering/__main__.py")
@@ -130,6 +139,22 @@ def Inventory(sources: dict[str, str], version: str = VERSION) -> dict:
         if "csv_streaming.py" in sources:
             domain, market_data = topics["market-data"]
             topics["market-data"] = (domain, (*market_data, "csv_streaming"))
+
+    scenarios = tuple(sorted(path[:-3].replace("/", ".") for path in public_paths if path.startswith("scenarios/")))
+
+    if scenarios:
+        topics["scenarios"] = ("scenarios", scenarios)
+
+    diagnostics = tuple(name for name in ("trend_diagnostics", "volume_diagnostics", "directional_evidence")
+                        if f"{name}.py" in sources)
+
+    if diagnostics:
+        domain, studies = topics["analysis"]
+        topics["analysis"] = (domain, (*studies, *diagnostics))
+
+    if "rendering/similarity.py" in sources:
+        domain, charts = topics["charts"]
+        topics["charts"] = (domain, (*charts, "rendering.similarity"))
 
     for topic, (domain, module_ids) in topics.items():
         for module in module_ids:
@@ -154,11 +179,16 @@ def Inventory(sources: dict[str, str], version: str = VERSION) -> dict:
     if public_paths:
         raise ValueError(f"Unassigned public modules: {sorted(public_paths)}")
 
-    for facade, path in (("pricegenerator", "__init__.py"), ("pricegenerator.rendering", "rendering/__init__.py")):
+    facades = [("pricegenerator", "__init__.py"), ("pricegenerator.rendering", "rendering/__init__.py")]
+
+    if "scenarios/__init__.py" in sources:
+        facades.append(("pricegenerator.scenarios", "scenarios/__init__.py"))
+
+    for facade, path in facades:
         imports, exports, lazy = {}, [], {}
         for node in ast.parse(sources[path]).body:
             if isinstance(node, ast.ImportFrom):
-                prefix = "rendering." if node.level else ""
+                prefix = facade.removeprefix("pricegenerator.") + "." if node.level and facade != "pricegenerator" else ""
                 target = prefix + (node.module or "").removeprefix("pricegenerator.")
                 imports.update({item.asname or item.name: f"{target}.{item.name}" for item in node.names})
             if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):

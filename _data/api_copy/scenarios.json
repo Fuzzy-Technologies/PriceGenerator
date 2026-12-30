@@ -1,0 +1,1880 @@
+{
+  "modules": {
+    "scenarios.basket": {
+      "en": "Experimental one-factor OHLCV basket with one explicit shared UTC schedule.",
+      "ru": "Экспериментальная корзина инструментов с общим фактором и независимыми случайными остатками."
+    },
+    "scenarios.basket_replay": {
+      "en": "Export and replay one experimental OHLCV basket in a shared artifact directory.",
+      "ru": "Запись и проверка корзины с отдельным CSV для каждого инструмента."
+    },
+    "scenarios.blocks": {
+      "en": "Resample complete candle innovations from a separate training snapshot.",
+      "ru": "Эмпирическая генерация блоками по исходным рыночным сессиям."
+    },
+    "scenarios.clock": {
+      "en": "Resolve a trading calendar once and compute only requested UTC bars.",
+      "ru": "Торговое расписание и соответствие между номером свечи и временем UTC."
+    },
+    "scenarios.conditional": {
+      "en": "Experimental reference-conditioned return paths and reproducible evidence.",
+      "ru": "Эксперимент по связи моделируемых доходностей с фиксированным рядом."
+    },
+    "scenarios.evaluation_protocol": {
+      "en": "Freeze chronological evaluation rules before any held-out prices are opened.",
+      "ru": "Правила независимой проверки фиксируют до просмотра отложенной истории."
+    },
+    "scenarios.events": {
+      "en": "Resolve scheduled intervention times without rounding across a market closure.",
+      "ru": "Привязка воздействий к свечам торгового расписания."
+    },
+    "scenarios.fit": {
+      "en": "Fit editable scenarios from local training data, keeping evidence separate.",
+      "ru": "Подбор параметров генератора по локальной истории и отдельная запись диагностики."
+    },
+    "scenarios.fuzzy_targets": {
+      "en": "Score explicit phase windows with the two supported market fuzzy profiles.",
+      "ru": "Экспериментальная проверка целевых диапазонов по закрытым свечам."
+    },
+    "scenarios.fuzzy_trials": {
+      "en": "Evaluate explicitly supplied scenario changes with a frozen offline trial policy.",
+      "ru": "Исследовательское сравнение явно заданных вариантов. На отложенных синтетических траекториях максимальная просадка выросла."
+    },
+    "scenarios.history": {
+      "en": "Load positive-price local observations with explicit source and calendar provenance.",
+      "ru": "Чтение и проверка исходной истории с явными соглашениями о времени, ценах и объёме."
+    },
+    "scenarios.joint": {
+      "en": "Experimental shared-factor simulation of synchronized synthetic return pairs.",
+      "ru": "Исследование двух искусственных рядов с общим фактором."
+    },
+    "scenarios.manifest": {
+      "en": "Record and verify the input provenance of a versioned scenario run.",
+      "ru": "Связь между планом генерации, окружением и результатом."
+    },
+    "scenarios.market_metrics": {
+      "en": "Compare independently generated paths while keeping descriptive shape separate.",
+      "ru": "Оценка формы во время обучения и статистических свойств за пределами обучения."
+    },
+    "scenarios.phase_estimates": {
+      "en": "Fit supported stochastic wave controls on fixed training phase boundaries.",
+      "ru": "Оценка параметров отдельных фаз и устойчивости оценок к повторной выборке блоками."
+    },
+    "scenarios.plan": {
+      "en": "Compile validated scenario inputs into a canonical execution plan.",
+      "ru": "Проверка редактируемого сценария и подготовка неизменяемого плана выполнения."
+    },
+    "scenarios.profile": {
+      "en": "Measure candle and session statistics on an isolated chronological training prefix.",
+      "ru": "Описательная статистика обучающей истории без доступа к отложенной части."
+    },
+    "scenarios.shape": {
+      "en": "Extract editable, continuous log-price phases from observed candle closes.",
+      "ru": "Разбиение траектории на фазы и проверка найденных границ."
+    },
+    "scenarios.similarity_report": {
+      "en": "Build one versioned report from completed evaluation and training evidence.",
+      "ru": "Единый отчёт о форме ряда, неопределённости оценок и независимой проверке."
+    },
+    "scenarios.spec": {
+      "en": "Describe and validate versioned scenario inputs without generating bars.",
+      "ru": "Общие параметры фаз, времени и воздействий для CLI, Python, JSON и терминала."
+    },
+    "scenarios.stress": {
+      "en": "Measure the effect of scheduled interventions using common random numbers.",
+      "ru": "Сравнение исходного ряда и сценария воздействия на одних случайных величинах."
+    },
+    "scenarios.targets": {
+      "en": "Translate deterministic phase returns into the unchanged scripted_v1 model.",
+      "ru": "Генерация фаз с явной доходностью от начала до конца участка."
+    },
+    "scenarios.waves": {
+      "en": "Parse wave shorthand shared by the terminal editor and command line.",
+      "ru": "Общая краткая запись направлений и длин фаз."
+    }
+  },
+  "symbols": {
+    "scenarios.basket.MODEL": {
+      "en": "Identifier of the experimental basket model.",
+      "ru": "Идентификатор экспериментальной модели корзины."
+    },
+    "scenarios.basket.STREAM_SCHEME": {
+      "en": "Version of the factor and instrument stream allocation scheme.",
+      "ru": "Версия схемы выделения случайных потоков для фактора и инструментов."
+    },
+    "scenarios.basket.BasketInstrument": {
+      "en": "Define one instrument's exposure, marginal log return and candle geometry.",
+      "ru": "Задаёт чувствительность инструмента к фактору и параметры его свечей."
+    },
+    "scenarios.basket.BasketEvent": {
+      "en": "Shift the market factor or one instrument's body log return over a bar range.",
+      "ru": "Изменяет общий фактор или доходность тела свечи одного инструмента в заданном интервале."
+    },
+    "scenarios.basket.BasketEvent.EndBar": {
+      "en": "Return the exclusive expiry in shared UTC bar ordinals.",
+      "ru": "Возвращает индекс первой свечи после события."
+    },
+    "scenarios.basket.BasketSpec": {
+      "en": "Preregister an experimental basket on one non-overlapping UTC clock.",
+      "ru": "Задаёт набор инструментов, общий календарь, случайные потоки и события."
+    },
+    "scenarios.basket.BasketSpec.ToDict": {
+      "en": "Serialize effective inputs in stable order for a common replay manifest.",
+      "ru": "Возвращает параметры корзины в порядке, пригодном для воспроизведения."
+    },
+    "scenarios.basket.BasketSpec.FromDict": {
+      "en": "Parse the versioned basket schema with an explicit shared clock.",
+      "ru": "Проверяет и восстанавливает параметры корзины."
+    },
+    "scenarios.basket.TargetCorrelations": {
+      "en": "Return one-factor population correlations for all distinct ID pairs.",
+      "ru": "Рассчитывает допустимые корреляции как попарные произведения нагрузок."
+    },
+    "scenarios.basket.RequireTargetCorrelations": {
+      "en": "Check all requested pairwise correlations against the declared factor loadings.",
+      "ru": "Отклоняет запрос, несовместимый с выбранными нагрузками."
+    },
+    "scenarios.basket.StreamSeeds": {
+      "en": "Identify factor and stable instrument residual streams independent of caller order.",
+      "ru": "Получает независимые начальные состояния для общего фактора и отдельных инструментов."
+    },
+    "scenarios.basket.GenerateBasketChunks": {
+      "en": "Emit one canonical OHLCV chunk for each instrument on the same UTC bars.",
+      "ru": "Выдаёт по одной согласованной порции свечей для каждого инструмента."
+    },
+    "scenarios.basket.ValidateBasketFrames": {
+      "en": "Verify one canonical series per instrument and reject a missing expected UTC bar.",
+      "ru": "Проверяет геометрию свечей и совпадение временных интервалов всех инструментов."
+    },
+    "scenarios.basket_replay.ExportBasket": {
+      "en": "Create one CSV per instrument and a common manifest in a new directory.",
+      "ru": "Создаёт новый каталог с рядами и общим манифестом."
+    },
+    "scenarios.basket_replay.ReadBasket": {
+      "en": "Read verified provenance and already aligned canonical frames.",
+      "ru": "Сверяет манифест и контрольные суммы файлов, затем читает согласованные ряды."
+    },
+    "scenarios.basket_replay.ReplayBasket": {
+      "en": "Verify the original bundle and regenerate it exactly in a new directory.",
+      "ru": "Проверяет исходную корзину и воспроизводит все файлы в новом каталоге."
+    },
+    "scenarios.blocks.SessionBlockPlan": {
+      "en": "Bind the block generator to training observations, calendar and path identity.",
+      "ru": "Связывает параметры повторной выборки с конкретным отрезком истории."
+    },
+    "scenarios.blocks.SessionBlockPlan.ToDict": {
+      "en": "Describe this reference-bound configuration without embedding observations.",
+      "ru": "Сохраняет настройки и отпечатки исходных данных отдельно от самих свечей."
+    },
+    "scenarios.blocks.BindSessionBlocks": {
+      "en": "Select a training snapshot and default to its last close as path origin.",
+      "ru": "Закрепляет исходный ряд и длину блока до генерации."
+    },
+    "scenarios.blocks.LoadBlockPlan": {
+      "en": "Require the exact reference, profile, calendars and registered model version.",
+      "ru": "Проверяет соответствие истории сохранённому плану."
+    },
+    "scenarios.blocks.GenerateBlockChunks": {
+      "en": "Continue sampled blocks across chunks and restart at incompatible closures.",
+      "ru": "Выдаёт последовательные порции свечей из выбранных блоков."
+    },
+    "scenarios.blocks.ExportBlocks": {
+      "en": "Write one path atomically and return its replay evidence.",
+      "ru": "Записывает смоделированный ряд и возвращает данные запуска."
+    },
+    "scenarios.blocks.ReplayBlocks": {
+      "en": "Verify provenance, rebuild one training-bound path and check its exact digest.",
+      "ru": "Повторяет выборку при совпадении исходной истории и условий запуска."
+    },
+    "scenarios.clock.SessionSchedule": {
+      "en": "Resolve local hours on [start, stop) into explicit, reproducible UTC windows.",
+      "ru": "Переводит местные рабочие часы и исключения в явные интервалы UTC."
+    },
+    "scenarios.clock.CalendarFingerprint": {
+      "en": "Identify the resolved UTC calendar independently of a run or source path.",
+      "ru": "Вычисляет отпечаток расписания."
+    },
+    "scenarios.clock.ScenarioClock": {
+      "en": "Map zero-based bar ordinals to actual trading instants without filling closures.",
+      "ru": "Сопоставляет индексы свечей с торговыми интервалами, пропуская перерывы."
+    },
+    "scenarios.clock.ScenarioClock.Instant": {
+      "en": "Find a bar in logarithmic time even when it follows a long closure.",
+      "ru": "Находит время начала свечи по индексу."
+    },
+    "scenarios.clock.ScenarioClock.Range": {
+      "en": "Compute only the UTC nanosecond timestamps in [start, stop).",
+      "ru": "Возвращает метки UTC для диапазона без правой границы."
+    },
+    "scenarios.clock.ScenarioClock.CheckTimestamps": {
+      "en": "Match every observed instant to its absolute ordinal, including row one.",
+      "ru": "Сверяет метки с расписанием начиная с заданной свечи."
+    },
+    "scenarios.clock.ScenarioClock.ValidateChunks": {
+      "en": "Validate one complete observed series, detecting missing tail bars on exhaustion.",
+      "ru": "Проверяет расписание на стыках последовательных порций."
+    },
+    "scenarios.conditional.ReturnMarginals": {
+      "en": "Summarize synthetic or observed log returns in the same units.",
+      "ru": "Описывает распределение доходностей отдельного ряда."
+    },
+    "scenarios.conditional.ConditionalRun": {
+      "en": "Retain the chronological values and achieved correlation for one seed.",
+      "ru": "Хранит результат одного запуска с заданным эталонным рядом."
+    },
+    "scenarios.conditional.ConditionalEvidence": {
+      "en": "Persist the reference dependence, matched intervals and all seeded outcomes.",
+      "ru": "Собирает фактические корреляции и ошибки по всем запускам."
+    },
+    "scenarios.conditional.ConditionalEvidence.ToDict": {
+      "en": "Return detached standard JSON-compatible experiment evidence.",
+      "ru": "Преобразует измеренные результаты в переносимую запись."
+    },
+    "scenarios.conditional.EvaluateConditional": {
+      "en": "Sample Gaussian residuals around aligned standardized reference returns.",
+      "ru": "Измеряет связь с эталоном только на совпадающих интервалах."
+    },
+    "scenarios.conditional.ReplayConditional": {
+      "en": "Rebuild the exact paths only with the same reference, rules and calendar.",
+      "ru": "Воспроизводит условный ряд и сверяет исходные данные."
+    },
+    "scenarios.evaluation_protocol.BASELINES": {
+      "en": "Control methods and their permitted input data.",
+      "ru": "Набор контрольных методов и допустимых для них данных."
+    },
+    "scenarios.evaluation_protocol.DateWindow": {
+      "en": "Identify a half-open range of UTC calendar dates.",
+      "ru": "Задаёт диапазон дат UTC без включения конечной даты."
+    },
+    "scenarios.evaluation_protocol.Baseline": {
+      "en": "Declare one comparison or negative control and the only inputs it may read.",
+      "ru": "Описывает контрольный метод и допустимые входные данные."
+    },
+    "scenarios.evaluation_protocol.MetricRule": {
+      "en": "Fix the metric formula inputs, minimum observations and decision threshold.",
+      "ru": "Связывает определение показателя с минимальной выборкой и допуском."
+    },
+    "scenarios.evaluation_protocol.EvaluationProtocol": {
+      "en": "Freeze an independent holdout design and a separate descriptive shape check.",
+      "ru": "Разделяет оценку формы на обучении и независимую проверку статистических свойств."
+    },
+    "scenarios.evaluation_protocol.EvaluationProtocol.FromJSON": {
+      "en": "Read a protocol snapshot without accepting omitted or rewritten frozen rules.",
+      "ru": "Читает полный протокол и отклоняет изменения фиксированных правил."
+    },
+    "scenarios.evaluation_protocol.EvaluationProtocol.ToDict": {
+      "en": "Return a detached machine-readable protocol and its frozen constants.",
+      "ru": "Возвращает отдельную копию параметров и неизменяемых правил."
+    },
+    "scenarios.evaluation_protocol.EvaluationProtocol.ToJSON": {
+      "en": "Serialize the exact revision of the protocol in canonical JSON.",
+      "ru": "Записывает протокол в однозначном представлении JSON."
+    },
+    "scenarios.evaluation_protocol.EvaluationProtocol.Fingerprint": {
+      "en": "Identify every preregistered rule by its canonical serialized bytes.",
+      "ru": "Вычисляет отпечаток всех зафиксированных правил."
+    },
+    "scenarios.evaluation_protocol.FrozenTraining": {
+      "en": "Identify the exact training data and the only permitted path origin.",
+      "ru": "Хранит сведения об обучающем ряде и допустимой начальной точке."
+    },
+    "scenarios.evaluation_protocol.MetricDecision": {
+      "en": "Carry one declared threshold, scoreable observation count and disposition.",
+      "ru": "Содержит допуск, число пригодных наблюдений и результат проверки показателя."
+    },
+    "scenarios.evaluation_protocol.EnsembleDecision": {
+      "en": "Summarize one statistical metric over every preregistered seed.",
+      "ru": "Обобщает результаты одного показателя по заданным начальным состояниям."
+    },
+    "scenarios.evaluation_protocol.FreezeTraining": {
+      "en": "Use only the last close of the declared training input as the path origin.",
+      "ru": "Фиксирует обучающую выборку до начала проверки."
+    },
+    "scenarios.evaluation_protocol.CheckHoldout": {
+      "en": "Check comparability and release held-out observations only after training is frozen.",
+      "ru": "Проверяет границы и объём независимой выборки."
+    },
+    "scenarios.evaluation_protocol.DecideMetric": {
+      "en": "Apply the declared floor and inclusive bound to one nonnegative metric error.",
+      "ru": "Применяет зафиксированное правило к одному измерению."
+    },
+    "scenarios.evaluation_protocol.DecideEnsemble": {
+      "en": "Use all declared seeds as the denominator, retaining unavailable runs.",
+      "ru": "Проверяет достаточность числа запусков и долю результатов в допуске."
+    },
+    "scenarios.evaluation_protocol.FiveYearDailyProtocol": {
+      "en": "Preregister an educational daily example without reading a historical holdout.",
+      "ru": "Создаёт план с четырьмя годами обучения и отдельным годом проверки."
+    },
+    "scenarios.events.BarAt": {
+      "en": "Find an exact scheduled candle start in logarithmic time.",
+      "ru": "Находит свечу с точно заданным временем открытия."
+    },
+    "scenarios.events.ReadEvents": {
+      "en": "Bind times or ordinals before applying ordinary event conflict checks.",
+      "ru": "Проверяет время или индекс каждого события и переводит его в номер свечи."
+    },
+    "scenarios.events.EventMarkers": {
+      "en": "Combine concurrent annotations at one UTC instant for an offline chart.",
+      "ru": "Готовит метки событий для графика свечей."
+    },
+    "scenarios.fit.FitResult": {
+      "en": "Expose the editable inputs separately from read-only observations.",
+      "ru": "Содержит план повторной выборки или редактируемый сценарий с результатами оценки."
+    },
+    "scenarios.fit.FitResult.Diagnostics": {
+      "en": "Return detached standard JSON values for a report or editor.",
+      "ru": "Возвращает копию расчётов, независимую от редактируемого сценария."
+    },
+    "scenarios.fit.FitScenario": {
+      "en": "Fit the supplied training interval, without opening any evaluation file.",
+      "ru": "Подбирает параметры волн, описание формы или план блоков по переданной истории."
+    },
+    "scenarios.fit.SaveFit": {
+      "en": "Publish complete files without replacing any pre-existing destination.",
+      "ru": "Записывает новые файлы и отказывается заменять существующие."
+    },
+    "scenarios.fuzzy_targets.PhaseTarget": {
+      "en": "Define a unitless profile band on a half-open interval within a phase.",
+      "ru": "Задаёт показатель и допустимый диапазон внутри одной фазы."
+    },
+    "scenarios.fuzzy_targets.PhaseTargets": {
+      "en": "Store scorer settings independently of executable scenario inputs.",
+      "ru": "Объединяет проверяемые окна и требования к предыстории."
+    },
+    "scenarios.fuzzy_targets.PhaseTargets.ToDict": {
+      "en": "Return a detached standard JSON view of the target declaration.",
+      "ru": "Возвращает явные параметры целей и окон."
+    },
+    "scenarios.fuzzy_targets.PhaseTargets.ValidateAgainst": {
+      "en": "Verify target phase and window bounds without generating candle data.",
+      "ru": "Проверяет, помещаются ли заданные окна в соответствующие фазы."
+    },
+    "scenarios.fuzzy_targets.PhaseTargets.FromDict": {
+      "en": "Load complete JSON target declarations with explicit kind and version.",
+      "ru": "Восстанавливает цели из проверенной записи."
+    },
+    "scenarios.fuzzy_targets.WindowScore": {
+      "en": "Retain the band result and eligible or excluded count for every ordinal.",
+      "ru": "Описывает покрытие, оценку окна и причины отсутствия результата."
+    },
+    "scenarios.fuzzy_targets.PhaseScore": {
+      "en": "Report original phase boundaries and per-target results for that phase.",
+      "ru": "Обобщает результаты проверки одной фазы."
+    },
+    "scenarios.fuzzy_targets.ScenarioScore": {
+      "en": "Record native profiles, window identity and coverage alongside the objective.",
+      "ru": "Хранит оценки фаз, версии правил и число доступных свечей."
+    },
+    "scenarios.fuzzy_targets.ScenarioScore.ToDict": {
+      "en": "Return a detached report compatible with ordinary JSON serialization.",
+      "ru": "Возвращает подробный результат оценки по всем фазам."
+    },
+    "scenarios.fuzzy_targets.ScoreScenario": {
+      "en": "Score a canonical scenario prefix without mutating its data or configuration.",
+      "ru": "Проверяет закрытые свечи и показывает отклонения от заданных диапазонов."
+    },
+    "scenarios.fuzzy_trials.ControlBound": {
+      "en": "Unlock one phase field within an inclusive, finite numeric interval.",
+      "ru": "Задаёт разрешённый диапазон одного параметра конкретной фазы."
+    },
+    "scenarios.fuzzy_trials.ControlChange": {
+      "en": "Request an absolute replacement for one field of a zero-based phase.",
+      "ru": "Описывает одно предлагаемое изменение."
+    },
+    "scenarios.fuzzy_trials.TrialResult": {
+      "en": "Record one baseline or candidate outcome. The baseline uses index zero.",
+      "ru": "Записывает оценку и отпечатки одной пробы."
+    },
+    "scenarios.fuzzy_trials.TuningReport": {
+      "en": "Keep the chosen eligible scenario and the complete ordered trial trace.",
+      "ru": "Сохраняет исходный сценарий, порядок проб и причину остановки."
+    },
+    "scenarios.fuzzy_trials.TuningReport.ToDict": {
+      "en": "Return versioned standard JSON values without serializing runtime objects.",
+      "ru": "Возвращает решения и измерения в порядке эксперимента."
+    },
+    "scenarios.fuzzy_trials.RunTuningExperiment": {
+      "en": "Evaluate a baseline and declared proposals without an automatic candidate search.",
+      "ru": "Сравнивает заданные варианты с исходным на согласованных случайных величинах, сохраняя исходный черновик."
+    },
+    "scenarios.history.ReferenceDescription": {
+      "en": "Describe the source conventions without inferring an exchange or currency.",
+      "ru": "Описывает инструмент, единицы, корректировку цен и смысл меток времени."
+    },
+    "scenarios.history.ConstantVolume": {
+      "en": "Assign the same explicitly simulated activity to each candle.",
+      "ru": "Задаёт явную подстановку постоянного объёма для ряда без наблюдений объёма."
+    },
+    "scenarios.history.ReferenceHistory": {
+      "en": "A validated local snapshot produced by ReadReference or ReadPriceHistory.",
+      "ru": "Хранит проверенный ряд, сведения об источнике и расписание."
+    },
+    "scenarios.history.ReferenceHistory.volume_available": {
+      "en": "Report whether volume was observed, including observed zero.",
+      "ru": "Показывает, присутствует ли измеренный объём."
+    },
+    "scenarios.history.ReferenceHistory.Frame": {
+      "en": "Return detached observations, preserving the absence of volume.",
+      "ru": "Возвращает отдельную таблицу исходных наблюдений."
+    },
+    "scenarios.history.ReferenceHistory.ToOHLCV": {
+      "en": "Return canonical data or explicitly synthesize unobserved volume.",
+      "ru": "Создаёт таблицу OHLCV с явным правилом для недостающего объёма."
+    },
+    "scenarios.history.ReadReference": {
+      "en": "Load exact canonical OHLCV CSV and validate its observed regular or session clock.",
+      "ru": "Загружает и проверяет историю OHLCV для подбора параметров."
+    },
+    "scenarios.history.ReadPriceHistory": {
+      "en": "Load exact datetime,open,high,low,close CSV with activity declared unavailable.",
+      "ru": "Читает историю цен с отдельным учётом доступности объёма."
+    },
+    "scenarios.joint.JointInstrument": {
+      "en": "Declare one instrument's stable identifier, schedule and Gaussian log returns.",
+      "ru": "Задаёт параметры одного участника пары."
+    },
+    "scenarios.joint.InstrumentDesign": {
+      "en": "Identify an instrument's model inputs and exact return intervals.",
+      "ru": "Описывает предполагаемое распределение доходностей инструмента."
+    },
+    "scenarios.joint.InstrumentRun": {
+      "en": "Keep ordered synthetic returns and their marginal diagnostics.",
+      "ru": "Хранит наблюдаемые свойства одной траектории инструмента."
+    },
+    "scenarios.joint.JointRun": {
+      "en": "Keep both instrument paths and their synchronized Pearson correlation.",
+      "ru": "Содержит два согласованных ряда и измеренную корреляцию."
+    },
+    "scenarios.joint.JointEvidence": {
+      "en": "Record all preregistered simulations and the exact matched intervals.",
+      "ru": "Обобщает зависимость и свойства каждого ряда по повторным запускам."
+    },
+    "scenarios.joint.JointEvidence.ToDict": {
+      "en": "Return detached JSON-compatible simulation and replay evidence.",
+      "ru": "Преобразует результаты совместного эксперимента в словарь."
+    },
+    "scenarios.joint.EvaluateJointPair": {
+      "en": "Simulate both instruments from one shared factor and separately seeded residuals.",
+      "ru": "Сравнивает заданную и полученную корреляции на одинаковых интервалах."
+    },
+    "scenarios.joint.ReplayJointPair": {
+      "en": "Rebuild the recorded pair and verify model inputs, seeds and all outputs.",
+      "ru": "Воспроизводит эксперимент для пары и сверяет сохранённые результаты."
+    },
+    "scenarios.manifest.CreatePlanManifest": {
+      "en": "Package the complete plan and a digest supplied by its output producer.",
+      "ru": "Собирает параметры плана и отпечаток сгенерированного ряда."
+    },
+    "scenarios.manifest.PlanFromManifest": {
+      "en": "Check run provenance and rebuild the exact plan before replay.",
+      "ru": "Проверяет сохранённый план и восстанавливает его для повтора."
+    },
+    "scenarios.market_metrics.Measurement": {
+      "en": "One numerical statistic or an explicit reason it is undefined.",
+      "ru": "Хранит значение, единицы, число наблюдений и причину возможного пропуска."
+    },
+    "scenarios.market_metrics.MetricComparison": {
+      "en": "Preserve both measurements and their preregistered decision.",
+      "ru": "Сопоставляет результат генератора и эталон по одному показателю."
+    },
+    "scenarios.market_metrics.SeedResult": {
+      "en": "Retain the complete outcome of one method and seed.",
+      "ru": "Содержит результаты одного начального состояния, включая возможную ошибку."
+    },
+    "scenarios.market_metrics.EnsembleMetric": {
+      "en": "Aggregate one metric over the declared seeds for a single method.",
+      "ru": "Обобщает проверку показателя для нескольких траекторий."
+    },
+    "scenarios.market_metrics.PreparedEvaluation": {
+      "en": "Keep the original training snapshot and the frozen fitted specification.",
+      "ru": "Закрепляет параметры и обучающие данные до независимой проверки."
+    },
+    "scenarios.market_metrics.StatisticalEvaluation": {
+      "en": "Collect versioned held-out evidence without substituting a selected path.",
+      "ru": "Хранит результаты всех запусков и контрольных методов."
+    },
+    "scenarios.market_metrics.StatisticalEvaluation.ToDict": {
+      "en": "Return detached statistical observations and decisions.",
+      "ru": "Возвращает данные проверки в переносимом виде."
+    },
+    "scenarios.market_metrics.ShapeEvaluation": {
+      "en": "Keep in-sample descriptive errors out of held-out ensemble evidence.",
+      "ru": "Описывает совпадение формы и разворотов на исходном отрезке."
+    },
+    "scenarios.market_metrics.MeasureStatistics": {
+      "en": "Measure only declared statistical rules on the supplied path's session ordinals.",
+      "ru": "Рассчитывает статистические показатели с учётом доступности данных."
+    },
+    "scenarios.market_metrics.CompareStatistics": {
+      "en": "Apply the shared error rule without turning undefined measures into passes.",
+      "ru": "Сравнивает полученные и эталонные измерения по заранее заданным допускам."
+    },
+    "scenarios.market_metrics.EvaluateShape": {
+      "en": "Assess a descriptive fit and optional known turn labels, separately from forecasting baselines.",
+      "ru": "Измеряет погрешность формы и положение разворотов на обучающем участке."
+    },
+    "scenarios.market_metrics.ShufflePath": {
+      "en": "Permute joint innovations on the original schedule, stratifying when cadence is supplied.",
+      "ru": "Переставляет наблюдения для контрольной проверки последовательной зависимости."
+    },
+    "scenarios.market_metrics.PrepareEvaluation": {
+      "en": "Freeze and fit a training snapshot before any evaluation series is supplied.",
+      "ru": "Готовит эксперимент, используя только обучающую часть."
+    },
+    "scenarios.market_metrics.EvaluateHoldout": {
+      "en": "Run every declared seed on one schedule using independent training-based inputs.",
+      "ru": "Сравнивает зафиксированный вариант с контрольными на отложенной истории."
+    },
+    "scenarios.phase_estimates.PhaseFitOptions": {
+      "en": "Declare estimator floors, event threshold and independent resampling controls.",
+      "ru": "Задаёт минимальное число наблюдений, порог события и параметры повторной выборки."
+    },
+    "scenarios.phase_estimates.PhaseEstimate": {
+      "en": "Retain a descriptive estimate, its used samples and conditional interval.",
+      "ru": "Хранит оценку параметра, единицы, объём выборки и доступный интервал."
+    },
+    "scenarios.phase_estimates.ControlDecision": {
+      "en": "Identify a supported fitted control or its labeled fixed fallback.",
+      "ru": "Указывает, какое значение получит модель и на чём оно основано."
+    },
+    "scenarios.phase_estimates.PhaseStatistics": {
+      "en": "Bind immutable estimates and model controls to one half-open phase.",
+      "ru": "Собирает измерения и параметры одной фазы."
+    },
+    "scenarios.phase_estimates.PhaseStatisticsFit": {
+      "en": "Keep empirical evidence separate from the generated scenario configuration.",
+      "ru": "Хранит результаты оценивания для выбранных границ фаз."
+    },
+    "scenarios.phase_estimates.PhaseStatisticsFit.ToPhaseSpecs": {
+      "en": "Return supported stochastic phase specifications in the original order.",
+      "ru": "Преобразует поддерживаемые оценки в параметры волн."
+    },
+    "scenarios.phase_estimates.PhaseStatisticsFit.ToDict": {
+      "en": "Return detached JSON-compatible diagnostics and model-control provenance.",
+      "ru": "Возвращает наблюдения, принятые значения и сведения об их точности."
+    },
+    "scenarios.phase_estimates.FitPhaseStatistics": {
+      "en": "Measure fixed phase ranges in an explicitly preselected training history.",
+      "ru": "Оценивает доходности, разрывы, тени и объёмы для заданного разбиения."
+    },
+    "scenarios.plan.PlannedPhase": {
+      "en": "Bind phase controls to a half-open interval of bar ordinals.",
+      "ru": "Связывает параметры фазы с её границами в общем ряду."
+    },
+    "scenarios.plan.ScenarioPlan": {
+      "en": "Pin all execution inputs and their identity from one validated configuration.",
+      "ru": "Содержит модель, расписание, параметры случайных потоков и все фазы."
+    },
+    "scenarios.plan.ScenarioPlan.ToDict": {
+      "en": "Return the complete effective plan identity as detached JSON values.",
+      "ru": "Возвращает явные параметры подготовленного плана."
+    },
+    "scenarios.plan.CompileScenario": {
+      "en": "Resolve a validated scenario into immutable execution inputs.",
+      "ru": "Проверяет совместимость фаз и выбирает модель до генерации свечей."
+    },
+    "scenarios.profile.MomentSummary": {
+      "en": "Describe finite observations using arithmetic population moments.",
+      "ru": "Содержит числовые характеристики пригодных наблюдений."
+    },
+    "scenarios.profile.PairedDependence": {
+      "en": "Record a dimensionless Pearson correlation and its exact pair count.",
+      "ru": "Хранит коэффициент корреляции Пирсона и число пар."
+    },
+    "scenarios.profile.TrainingProfile": {
+      "en": "Keep empirical training evidence separate from simulation configuration.",
+      "ru": "Описывает эмпирические свойства обучающей выборки."
+    },
+    "scenarios.profile.TrainingProfile.ToDict": {
+      "en": "Return JSON-compatible observations, estimator counts and source conventions.",
+      "ru": "Возвращает оценки, размеры выборок и соглашения об источнике."
+    },
+    "scenarios.profile.FitTrainingProfile": {
+      "en": "Measure only the first floor(n * (1 - holdout_fraction)) observations.",
+      "ru": "Исключает заданную последнюю долю ряда и оценивает оставшееся начало."
+    },
+    "scenarios.profile.ProfileTrainingWindow": {
+      "en": "Measure an already separated training input without opening a holdout file.",
+      "ru": "Описывает уже отделённую обучающую выборку."
+    },
+    "scenarios.shape.ShapeOptions": {
+      "en": "Set the split penalty, minimum phase length and bounded candidate grid.",
+      "ru": "Задаёт точность разбиения, минимальную длину фазы и порог боковика."
+    },
+    "scenarios.shape.DetectedPhase": {
+      "en": "Describe one half-open phase and its endpoint-anchored shape error.",
+      "ru": "Описывает направление, наклон, границы и ошибку одного участка."
+    },
+    "scenarios.shape.ShapeFit": {
+      "en": "Keep the descriptive shape and a same-count equal-window baseline.",
+      "ru": "Хранит найденное разбиение и результат сравнения с равными окнами."
+    },
+    "scenarios.shape.ShapeFit.ToPhaseSpecs": {
+      "en": "Convert observed relative endpoints into editable deterministic targets.",
+      "ru": "Преобразует найденные участки в фазы с заданной доходностью."
+    },
+    "scenarios.shape.TurnAgreement": {
+      "en": "Count unmatched turns and retain each matched boundary error in bars.",
+      "ru": "Показывает ошибки положения, пропущенные развороты и лишние границы."
+    },
+    "scenarios.shape.DetectPhases": {
+      "en": "Find penalized phases on the provided training bars, without modifying them.",
+      "ru": "Выбирает границы фаз по изменению логарифма цены."
+    },
+    "scenarios.shape.RefitPhases": {
+      "en": "Recompute targets and diagnostics for user-edited half-open boundaries.",
+      "ru": "Пересчитывает оценки для границ, указанных пользователем."
+    },
+    "scenarios.shape.CompareTurns": {
+      "en": "Pair sorted internal boundaries earliest first within the declared tolerance.",
+      "ru": "Сопоставляет найденные развороты с эталонными в заданном допуске."
+    },
+    "scenarios.similarity_report.LIMITATIONS": {
+      "en": "Limits on interpreting the similarity results.",
+      "ru": "Ограничения интерпретации результатов сходства."
+    },
+    "scenarios.similarity_report.SeedQuantiles": {
+      "en": "Summarize defined values across the declared seed set.",
+      "ru": "Содержит уровни и значения квантилей по повторным запускам."
+    },
+    "scenarios.similarity_report.ReasonCount": {
+      "en": "Keep distinct reasons and the number of seeds each affects.",
+      "ru": "Показывает, сколько раз встретилась конкретная причина пропуска."
+    },
+    "scenarios.similarity_report.SimilarityMetric": {
+      "en": "Project one frozen evaluation rule into a method-level report row.",
+      "ru": "Описывает результат сравнения по одному признаку."
+    },
+    "scenarios.similarity_report.SimilarityReport": {
+      "en": "Keep held-out seed outcomes, descriptive shape and training intervals separate.",
+      "ru": "Хранит исходные условия, измерения, пропуски и ограничения выводов."
+    },
+    "scenarios.similarity_report.SimilarityReport.TrainingUncertainty": {
+      "en": "Return detached training-only intervals when provenance was supplied.",
+      "ru": "Возвращает сведения о неопределённости оценок на обучении."
+    },
+    "scenarios.similarity_report.SimilarityReport.ToDict": {
+      "en": "Serialize every declared seed result and report-level view in one format.",
+      "ru": "Создаёт отдельную копию отчёта для сериализации."
+    },
+    "scenarios.similarity_report.BuildSimilarityReport": {
+      "en": "Assemble views directly from observed metric results without recalculating a path.",
+      "ru": "Собирает результат независимой проверки и отдельное описание формы."
+    },
+    "scenarios.similarity_report.SaveSimilarityJSON": {
+      "en": "Save the complete report as strict, standalone JSON.",
+      "ru": "Записывает отчёт о сходстве в JSON."
+    },
+    "scenarios.similarity_report.LoadSimilarityJSON": {
+      "en": "Read an offline report and verify its summaries without regenerating market paths.",
+      "ru": "Читает отчёт и проверяет его структуру и согласованность."
+    },
+    "scenarios.spec.DEFAULT_WAVE_PARAMETERS": {
+      "en": "Stochastic controls applied by default.",
+      "ru": "Настройки случайных волн по умолчанию."
+    },
+    "scenarios.spec.RegularClockSpec": {
+      "en": "Specify consecutive UTC bar starts at a fixed whole-second interval.",
+      "ru": "Задаёт равномерную сетку времени UTC с целым числом секунд в свече."
+    },
+    "scenarios.spec.SessionWindow": {
+      "en": "Specify an open window with an inclusive start and exclusive end.",
+      "ru": "Описывает интервал торгов от открытия включительно до закрытия исключительно."
+    },
+    "scenarios.spec.SessionClockSpec": {
+      "en": "Specify available UTC bar starts from ordered trading windows.",
+      "ru": "Объединяет непересекающиеся торговые окна с общим шагом свечи."
+    },
+    "scenarios.spec.SessionClockSpec.BarCapacity": {
+      "en": "Count scheduled bars without creating timestamps.",
+      "ru": "Считает доступные свечи без создания массива меток."
+    },
+    "scenarios.spec.WaveParameters": {
+      "en": "Set body, gap, wick and volume controls for a stochastic phase.",
+      "ru": "Задаёт волатильность, разрывы, тени и динамику объёма для случайной фазы."
+    },
+    "scenarios.spec.PhaseSpec": {
+      "en": "Assign a fractional total target or a log-return drift to consecutive bars.",
+      "ru": "Определяет длину фазы и либо суммарную доходность, либо сдвиг на свечу."
+    },
+    "scenarios.spec.EventSpec": {
+      "en": "Apply an explicit event to the half-open interval of zero-based bars.",
+      "ru": "Задаёт разрыв при открытии или временный множитель волатильности либо объёма."
+    },
+    "scenarios.spec.EventSpec.EndBar": {
+      "en": "Return the exclusive end of the event's bar interval.",
+      "ru": "Возвращает индекс первой свечи за пределами воздействия."
+    },
+    "scenarios.spec.ScenarioSpec": {
+      "en": "Define an editable v1 scenario as a validated snapshot of explicit inputs.",
+      "ru": "Проверяет параметры всего сценария и вычисляет длину по его фазам."
+    },
+    "scenarios.spec.ScenarioSpec.PhaseIntervals": {
+      "en": "Return the ordered, half-open, zero-based bar intervals.",
+      "ru": "Возвращает интервалы фаз с нулевой нумерацией и невключённой правой границей."
+    },
+    "scenarios.spec.ScenarioSpec.ToDict": {
+      "en": "Return a detached JSON-compatible scenario configuration.",
+      "ru": "Создаёт отдельную копию настроек, пригодную для JSON."
+    },
+    "scenarios.spec.ScenarioSpec.FromDict": {
+      "en": "Read a tagged scenario configuration and validate its explicit inputs.",
+      "ru": "Проверяет тип и версию конфигурации и восстанавливает сценарий."
+    },
+    "scenarios.stress.StressComparison": {
+      "en": "Describe two paths matched by ordinal, including their common innovation digest.",
+      "ru": "Хранит отпечатки двух запусков, первую изменившуюся свечу и просадки."
+    },
+    "scenarios.stress.StressComparison.drawdown_difference": {
+      "en": "Return the signed change in maximum drawdown.",
+      "ru": "Возвращает просадку при воздействии за вычетом исходной просадки."
+    },
+    "scenarios.stress.CompareStress": {
+      "en": "Compare two waves_v1 plans differing only by added events and session times.",
+      "ru": "Сверяет случайные потоки и неизменность ряда до воздействия."
+    },
+    "scenarios.targets.TARGET_REL_TOL": {
+      "en": "Maximum relative error at a target phase boundary.",
+      "ru": "Допустимая относительная погрешность цены в конце фазы."
+    },
+    "scenarios.targets.CompileTargets": {
+      "en": "Set one persistent log drift at each phase start, with no price jumps.",
+      "ru": "Проверяет достижимость целевых цен и готовит параметры фаз."
+    },
+    "scenarios.targets.TargetRows": {
+      "en": "Yield price and volume rows and check each cumulative endpoint in place.",
+      "ru": "Выдаёт свечи по порядку, проверяя цены на границах фаз."
+    },
+    "scenarios.waves.WaveSyntaxError": {
+      "en": "Report a one-based phase number and a zero-based half-open character span.",
+      "ru": "Указывает номер ошибочной фазы и положение ошибки в строке."
+    },
+    "scenarios.waves.ParseWaves": {
+      "en": "Parse comma-separated direction:bars pairs into an immutable draft.",
+      "ru": "Преобразует запись направлений в фазы с заданным сдвигом на свечу."
+    }
+  },
+  "terms": {
+    "instrument_id": {
+      "en": "Stable instrument identifier",
+      "ru": "Постоянный идентификатор инструмента"
+    },
+    "loading": {
+      "en": "Exposure to the shared factor",
+      "ru": "Чувствительность к общему фактору"
+    },
+    "drift": {
+      "en": "Mean log return per bar",
+      "ru": "Средняя логарифмическая доходность за свечу"
+    },
+    "volatility": {
+      "en": "Standard deviation per bar",
+      "ru": "Стандартное отклонение доходности за свечу"
+    },
+    "initial_price": {
+      "en": "Opening price of the first bar",
+      "ru": "Цена открытия первой свечи"
+    },
+    "wick_log_span": {
+      "en": "Wick length in log-price units",
+      "ru": "Длина тени в логарифмах цены"
+    },
+    "volume": {
+      "en": "Volume in the stated units",
+      "ru": "Объём в заданных единицах"
+    },
+    "kind": {
+      "en": "Record or event type",
+      "ru": "Вид записи или события"
+    },
+    "start_bar": {
+      "en": "First bar, counted from zero",
+      "ru": "Индекс первой свечи с нуля"
+    },
+    "shift": {
+      "en": "Size of the scheduled change",
+      "ru": "Величина заданного изменения"
+    },
+    "bars": {
+      "en": "Number of bars",
+      "ru": "Число свечей"
+    },
+    "instruments": {
+      "en": "Instrument definitions",
+      "ru": "Параметры инструментов"
+    },
+    "clock": {
+      "en": "Bar schedule",
+      "ru": "Расписание свечей"
+    },
+    "seed": {
+      "en": "Random seed, including zero",
+      "ru": "Начальное состояние генератора, включая ноль"
+    },
+    "events": {
+      "en": "Scheduled interventions",
+      "ru": "Запланированные изменения"
+    },
+    "record": {
+      "en": "Serialized input",
+      "ru": "Сохранённая запись"
+    },
+    "spec": {
+      "en": "Validated input specification",
+      "ru": "Проверенные исходные параметры"
+    },
+    "requested": {
+      "en": "Requested pair correlations",
+      "ru": "Заданные парные корреляции"
+    },
+    "chunk_size": {
+      "en": "Maximum bars per batch",
+      "ru": "Максимум свечей в порции"
+    },
+    "frames": {
+      "en": "Tables by instrument",
+      "ru": "Таблицы по инструментам"
+    },
+    "destination": {
+      "en": "New output location",
+      "ru": "Новый путь для результата"
+    },
+    "source": {
+      "en": "Original artifact or source data",
+      "ru": "Исходный файл или данные"
+    },
+    "path_index": {
+      "en": "Zero-based path number",
+      "ru": "Номер траектории с нуля"
+    },
+    "block_length": {
+      "en": "Bars sampled together",
+      "ru": "Число свечей в одном блоке выборки"
+    },
+    "horizon": {
+      "en": "Total bars to generate",
+      "ru": "Полное число свечей"
+    },
+    "reference_sha256": {
+      "en": "Digest of the required history",
+      "ru": "Контрольная сумма обязательной истории"
+    },
+    "training_fingerprint": {
+      "en": "Training data identity",
+      "ru": "Отпечаток данных обучения"
+    },
+    "profile_fingerprint": {
+      "en": "Estimated profile identity",
+      "ru": "Отпечаток оценённого профиля"
+    },
+    "reference_calendar": {
+      "en": "Schedule of the source series",
+      "ru": "Расписание исходного ряда"
+    },
+    "volume_policy": {
+      "en": "How to handle volume",
+      "ru": "Правило обработки объёма"
+    },
+    "training": {
+      "en": "Observations or dates used for fitting",
+      "ru": "Данные или даты для подбора параметров"
+    },
+    "values": {
+      "en": "Values to process",
+      "ru": "Обрабатываемые значения"
+    },
+    "plan": {
+      "en": "Compiled generation instructions",
+      "ru": "Подготовленный план генерации"
+    },
+    "progress": {
+      "en": "Progress callback",
+      "ru": "Функция уведомления о ходе работы"
+    },
+    "manifest": {
+      "en": "Recorded inputs and replay evidence",
+      "ru": "Параметры и контрольные данные запуска"
+    },
+    "strict_environment": {
+      "en": "Require the recorded runtime",
+      "ru": "Требовать совпадения окружения"
+    },
+    "start": {
+      "en": "Inclusive beginning",
+      "ru": "Начало включительно"
+    },
+    "stop": {
+      "en": "Exclusive end",
+      "ru": "Конец без включения"
+    },
+    "zone": {
+      "en": "IANA time zone",
+      "ru": "Часовой пояс IANA"
+    },
+    "timeframe_seconds": {
+      "en": "Bar duration in whole seconds",
+      "ru": "Длительность свечи в целых секундах"
+    },
+    "weekdays": {
+      "en": "Local hours by weekday, Monday zero",
+      "ru": "Местные часы по дням недели, понедельник равен нулю"
+    },
+    "exceptions": {
+      "en": "Replacement hours by date",
+      "ru": "Особое расписание по датам"
+    },
+    "bar": {
+      "en": "Zero-based bar number",
+      "ru": "Номер свечи с нуля"
+    },
+    "timestamps": {
+      "en": "Recorded bar times",
+      "ru": "Метки времени свечей"
+    },
+    "chunks": {
+      "en": "Consecutive batches of observations",
+      "ru": "Последовательные порции наблюдений"
+    },
+    "mean": {
+      "en": "Arithmetic mean",
+      "ru": "Среднее арифметическое"
+    },
+    "population_stddev": {
+      "en": "Population standard deviation",
+      "ru": "Стандартное отклонение с делением на число наблюдений"
+    },
+    "quantiles": {
+      "en": "Values at the declared probabilities",
+      "ru": "Значения квантилей заданных уровней"
+    },
+    "realized_correlation": {
+      "en": "Measured return correlation",
+      "ru": "Измеренная корреляция доходностей"
+    },
+    "target_error": {
+      "en": "Difference from the requested value",
+      "ru": "Отклонение от заданного значения"
+    },
+    "marginals": {
+      "en": "Individual series statistics",
+      "ru": "Статистики отдельных рядов"
+    },
+    "fingerprint": {
+      "en": "Identity of normalized data",
+      "ru": "Отпечаток нормализованных данных"
+    },
+    "returns": {
+      "en": "Returns over matched intervals",
+      "ru": "Доходности на совпадающих интервалах"
+    },
+    "aligned_reference_fingerprint": {
+      "en": "Identity after reference alignment",
+      "ru": "Отпечаток совмещённого эталонного ряда"
+    },
+    "reference_calendar_fingerprint": {
+      "en": "Source schedule identity",
+      "ru": "Отпечаток исходного расписания"
+    },
+    "target_calendar_fingerprint": {
+      "en": "Requested schedule identity",
+      "ru": "Отпечаток заданного расписания"
+    },
+    "protocol_fingerprint": {
+      "en": "Frozen evaluation rules identity",
+      "ru": "Отпечаток зафиксированных правил проверки"
+    },
+    "target_correlation": {
+      "en": "Requested return correlation",
+      "ru": "Целевая корреляция доходностей"
+    },
+    "minimum_pairs": {
+      "en": "Fewest acceptable matched pairs",
+      "ru": "Минимум совпадающих пар"
+    },
+    "reference_interval_count": {
+      "en": "Number of source intervals",
+      "ru": "Число исходных интервалов"
+    },
+    "target_interval_count": {
+      "en": "Number of requested intervals",
+      "ru": "Число заданных интервалов"
+    },
+    "interval_utc_ns": {
+      "en": "UTC interval endpoints in nanoseconds",
+      "ru": "Границы интервала в наносекундах UTC"
+    },
+    "reference_marginals": {
+      "en": "Source series statistics",
+      "ru": "Статистики исходного ряда"
+    },
+    "quantile_levels": {
+      "en": "Probabilities for the quantiles",
+      "ru": "Уровни квантилей"
+    },
+    "achieved_quantiles": {
+      "en": "Measured quantiles",
+      "ru": "Измеренные квантили"
+    },
+    "target_error_quantiles": {
+      "en": "Quantiles of deviations from target",
+      "ru": "Квантили отклонения от цели"
+    },
+    "runs": {
+      "en": "Individual simulation records",
+      "ru": "Результаты отдельных запусков"
+    },
+    "environment": {
+      "en": "Interpreter and package versions",
+      "ru": "Версии интерпретатора и пакетов"
+    },
+    "reference": {
+      "en": "Reference series or value",
+      "ru": "Эталонный ряд или значение"
+    },
+    "protocol": {
+      "en": "Fixed evaluation design",
+      "ru": "Зафиксированный порядок проверки"
+    },
+    "target_clock": {
+      "en": "Requested output schedule",
+      "ru": "Расписание выходного ряда"
+    },
+    "evidence": {
+      "en": "Measurements and provenance",
+      "ru": "Измерения и происхождение данных"
+    },
+    "id": {
+      "en": "Stable identifier",
+      "ru": "Постоянный идентификатор"
+    },
+    "input_scope": {
+      "en": "Allowed observations",
+      "ru": "Допустимый набор наблюдений"
+    },
+    "definition": {
+      "en": "Meaning of the measure or control",
+      "ru": "Определение показателя или контрольного варианта"
+    },
+    "group": {
+      "en": "Family of measures",
+      "ru": "Группа показателей"
+    },
+    "unit": {
+      "en": "Measurement unit",
+      "ru": "Единица измерения"
+    },
+    "minimum_count": {
+      "en": "Required observations",
+      "ru": "Минимальное число наблюдений"
+    },
+    "tolerance": {
+      "en": "Allowed deviation",
+      "ru": "Допустимое отклонение"
+    },
+    "quantile": {
+      "en": "Quantile probability",
+      "ru": "Уровень квантиля"
+    },
+    "lag": {
+      "en": "Separation in observations",
+      "ru": "Лаг в наблюдениях"
+    },
+    "requires_volume": {
+      "en": "Whether usable volume is mandatory",
+      "ru": "Обязателен ли пригодный объём"
+    },
+    "holdout": {
+      "en": "Independent evaluation period",
+      "ru": "Отложенный период для независимой проверки"
+    },
+    "calendar_mode": {
+      "en": "How trading intervals are defined",
+      "ru": "Способ задания торговых интервалов"
+    },
+    "minimum_training_rows": {
+      "en": "Required training rows",
+      "ru": "Минимум строк для подбора"
+    },
+    "minimum_holdout_rows": {
+      "en": "Required evaluation rows",
+      "ru": "Минимум строк для проверки"
+    },
+    "seeds": {
+      "en": "Preselected random seeds",
+      "ru": "Заранее выбранные начальные состояния генератора"
+    },
+    "block_sizes": {
+      "en": "Block lengths to compare",
+      "ru": "Сравниваемые длины блоков"
+    },
+    "minimum_evaluable_seeds": {
+      "en": "Fewest usable runs",
+      "ru": "Минимальное число пригодных запусков"
+    },
+    "minimum_pass_fraction": {
+      "en": "Required share of passing runs",
+      "ru": "Минимальная доля успешных запусков"
+    },
+    "metrics": {
+      "en": "Measures to evaluate",
+      "ru": "Проверяемые показатели"
+    },
+    "training_source_sha256": {
+      "en": "Digest of the training file",
+      "ru": "Контрольная сумма обучающего файла"
+    },
+    "training_rows": {
+      "en": "Training row count",
+      "ru": "Число строк для подбора"
+    },
+    "description": {
+      "en": "Source conventions and units",
+      "ru": "Соглашения и единицы исходных данных"
+    },
+    "status": {
+      "en": "Outcome or availability",
+      "ru": "Результат или доступность"
+    },
+    "count": {
+      "en": "Number of observations",
+      "ru": "Число наблюдений"
+    },
+    "error": {
+      "en": "Measured discrepancy",
+      "ru": "Измеренное расхождение"
+    },
+    "reason": {
+      "en": "Explanation of the result or missing value",
+      "ru": "Объяснение результата или пропуска"
+    },
+    "seed_count": {
+      "en": "Number of requested seeds",
+      "ru": "Число заданных начальных состояний"
+    },
+    "evaluated_count": {
+      "en": "Number of assessed cases",
+      "ru": "Число оценённых случаев"
+    },
+    "pass_count": {
+      "en": "Number within tolerance",
+      "ru": "Число результатов в допуске"
+    },
+    "history": {
+      "en": "Validated source history",
+      "ru": "Проверенная исходная история"
+    },
+    "frozen": {
+      "en": "Inputs fixed before evaluation",
+      "ru": "Параметры, закреплённые до проверки"
+    },
+    "rule": {
+      "en": "Decision criterion",
+      "ru": "Критерий решения"
+    },
+    "outcomes": {
+      "en": "Recorded outcomes",
+      "ru": "Результаты проверок"
+    },
+    "at": {
+      "en": "Time of the event",
+      "ru": "Момент события"
+    },
+    "entries": {
+      "en": "Ordered schedule entries",
+      "ru": "Упорядоченные записи расписания"
+    },
+    "candles": {
+      "en": "Price and volume bars",
+      "ru": "Свечи с ценами и объёмом"
+    },
+    "mode": {
+      "en": "Fit method",
+      "ru": "Метод подбора параметров"
+    },
+    "granularity": {
+      "en": "Penalty for additional segments",
+      "ru": "Штраф за дополнительные сегменты"
+    },
+    "minimum_bars": {
+      "en": "Shortest admissible phase",
+      "ru": "Минимальная длина фазы в свечах"
+    },
+    "boundaries": {
+      "en": "Phase split positions",
+      "ru": "Позиции границ фаз"
+    },
+    "options": {
+      "en": "Method settings",
+      "ru": "Настройки метода"
+    },
+    "result": {
+      "en": "Result to save or inspect",
+      "ru": "Результат для записи или просмотра"
+    },
+    "output": {
+      "en": "Configuration file to create",
+      "ru": "Путь к новой конфигурации"
+    },
+    "diagnostics": {
+      "en": "Separate evidence file",
+      "ru": "Отдельный файл с данными проверки"
+    },
+    "phase": {
+      "en": "Phase number or definition",
+      "ru": "Номер или описание фазы"
+    },
+    "end_bar": {
+      "en": "First excluded bar",
+      "ru": "Первая свеча за границей интервала"
+    },
+    "metric": {
+      "en": "Measure under test",
+      "ru": "Проверяемый показатель"
+    },
+    "minimum": {
+      "en": "Lower limit",
+      "ru": "Нижняя граница"
+    },
+    "maximum": {
+      "en": "Upper limit",
+      "ru": "Верхняя граница"
+    },
+    "weight": {
+      "en": "Relative objective weight",
+      "ru": "Относительный вес в целевой функции"
+    },
+    "minimum_eligible": {
+      "en": "Required usable bars",
+      "ru": "Минимум пригодных свечей"
+    },
+    "operation": {
+      "en": "Window aggregation rule",
+      "ru": "Правило расчёта по окну"
+    },
+    "role": {
+      "en": "Intended phase role",
+      "ru": "Назначение фазы"
+    },
+    "windows": {
+      "en": "Ordered time windows",
+      "ru": "Окна в хронологическом порядке"
+    },
+    "observation_window": {
+      "en": "Recent observations per estimate",
+      "ru": "Число последних наблюдений для оценки"
+    },
+    "reference_window": {
+      "en": "Earlier observations for comparison",
+      "ru": "Число предыдущих наблюдений для сравнения"
+    },
+    "version": {
+      "en": "Data format version",
+      "ru": "Версия формата"
+    },
+    "target": {
+      "en": "Requested value or range",
+      "ru": "Заданное значение или диапазон"
+    },
+    "eligible_bars": {
+      "en": "Bars usable for scoring",
+      "ru": "Свечи, пригодные для оценки"
+    },
+    "warmup_bars": {
+      "en": "Bars with insufficient prior history",
+      "ru": "Свечи с недостатком предыстории"
+    },
+    "zero_baseline_bars": {
+      "en": "Bars with a zero reference",
+      "ru": "Свечи с нулевой базой сравнения"
+    },
+    "nonfinite_bars": {
+      "en": "Bars without a finite measurement",
+      "ru": "Свечи без конечного значения"
+    },
+    "missing_bars": {
+      "en": "Absent scheduled bars",
+      "ru": "Пропущенные свечи по расписанию"
+    },
+    "unclosed_bars": {
+      "en": "Bars still in progress at the cutoff",
+      "ru": "Незакрытые свечи на момент отсечения"
+    },
+    "coverage": {
+      "en": "Usable fraction of the window",
+      "ru": "Доля пригодных наблюдений в окне"
+    },
+    "observed": {
+      "en": "Measured value",
+      "ru": "Измеренное значение"
+    },
+    "residual": {
+      "en": "Distance outside the accepted band",
+      "ru": "Выход за допустимый диапазон"
+    },
+    "objective": {
+      "en": "Aggregate deviation to minimize",
+      "ru": "Суммарное отклонение для минимизации"
+    },
+    "phases": {
+      "en": "Ordered market phases",
+      "ru": "Последовательность рыночных фаз"
+    },
+    "assessed_windows": {
+      "en": "Windows with a valid score",
+      "ru": "Окна с допустимой оценкой"
+    },
+    "total_windows": {
+      "en": "Number of requested windows",
+      "ru": "Общее число заданных окон"
+    },
+    "profile_versions": {
+      "en": "Scoring rule versions",
+      "ru": "Версии правил оценивания"
+    },
+    "reachable_bands": {
+      "en": "Attainable score intervals",
+      "ru": "Достижимые интервалы оценок"
+    },
+    "fuzzyroutines_version": {
+      "en": "Installed FuzzyRoutines version",
+      "ru": "Установленная версия FuzzyRoutines"
+    },
+    "completed_bars": {
+      "en": "Closed bars at the cutoff",
+      "ru": "Закрытые свечи к моменту отсечения"
+    },
+    "observed_bars": {
+      "en": "Bars present in the input",
+      "ru": "Свечи во входном ряду"
+    },
+    "as_of": {
+      "en": "Evaluation cutoff time",
+      "ru": "Момент отсечения данных"
+    },
+    "data": {
+      "en": "Input observations",
+      "ru": "Входные наблюдения"
+    },
+    "targets": {
+      "en": "Requested measurement ranges",
+      "ru": "Заданные диапазоны показателей"
+    },
+    "field": {
+      "en": "Control to adjust",
+      "ru": "Изменяемый параметр"
+    },
+    "value": {
+      "en": "Parameter value",
+      "ru": "Значение параметра"
+    },
+    "index": {
+      "en": "Zero-based position",
+      "ru": "Позиция с нуля"
+    },
+    "changes": {
+      "en": "Proposed parameter edits",
+      "ru": "Предложенные правки параметров"
+    },
+    "plan_fingerprint": {
+      "en": "Compiled plan identity",
+      "ru": "Отпечаток плана генерации"
+    },
+    "output_fingerprint": {
+      "en": "Generated data identity",
+      "ru": "Отпечаток результата генерации"
+    },
+    "score": {
+      "en": "Measured score",
+      "ru": "Полученная оценка"
+    },
+    "baseline": {
+      "en": "Unmodified comparison case",
+      "ru": "Исходный вариант для сравнения"
+    },
+    "bounds": {
+      "en": "Allowed parameter ranges",
+      "ru": "Допустимые диапазоны параметров"
+    },
+    "trial_budget": {
+      "en": "Maximum number of trials",
+      "ru": "Предельное число проб"
+    },
+    "trials": {
+      "en": "Recorded trials in order",
+      "ru": "Пробы в порядке выполнения"
+    },
+    "selected_index": {
+      "en": "Position of the chosen trial",
+      "ru": "Номер выбранной пробы"
+    },
+    "selected_spec": {
+      "en": "Selected configuration",
+      "ru": "Выбранная конфигурация"
+    },
+    "stop_reason": {
+      "en": "Reason the experiment ended",
+      "ru": "Причина остановки"
+    },
+    "proposals": {
+      "en": "Candidate changes to test",
+      "ru": "Варианты изменений для проверки"
+    },
+    "cancelled": {
+      "en": "Cancellation callback",
+      "ru": "Функция проверки отмены"
+    },
+    "instrument": {
+      "en": "Instrument name",
+      "ru": "Обозначение инструмента"
+    },
+    "price_unit": {
+      "en": "Units used for prices",
+      "ru": "Единица цены"
+    },
+    "volume_unit": {
+      "en": "Units used for activity",
+      "ru": "Единица объёма"
+    },
+    "adjustment": {
+      "en": "Price adjustment convention",
+      "ru": "Способ корректировки цен"
+    },
+    "timestamp_meaning": {
+      "en": "Point in the bar represented by its time",
+      "ru": "Какая граница свечи указана во времени"
+    },
+    "assume_timezone": {
+      "en": "Explicit zone for times lacking an offset",
+      "ru": "Явный часовой пояс для меток без смещения"
+    },
+    "calendar_fingerprint": {
+      "en": "Schedule identity",
+      "ru": "Отпечаток расписания"
+    },
+    "source_sha256": {
+      "en": "Digest of the source bytes",
+      "ru": "Контрольная сумма исходных байтов"
+    },
+    "path": {
+      "en": "File path or simulated trajectory",
+      "ru": "Путь к файлу или расчётная траектория"
+    },
+    "intervals_utc_ns": {
+      "en": "UTC interval boundaries in nanoseconds",
+      "ru": "Границы интервалов в наносекундах UTC"
+    },
+    "factor_loading": {
+      "en": "Sensitivity to the common factor",
+      "ru": "Чувствительность к общему фактору"
+    },
+    "expected_quantiles": {
+      "en": "Expected marginal quantiles",
+      "ru": "Ожидаемые квантили отдельного ряда"
+    },
+    "log_returns": {
+      "en": "Natural logarithms of price ratios",
+      "ru": "Натуральные логарифмы отношений цен"
+    },
+    "paths": {
+      "en": "Simulated paths",
+      "ru": "Смоделированные траектории"
+    },
+    "paired_intervals_utc_ns": {
+      "en": "Matched UTC boundaries in nanoseconds",
+      "ru": "Совпадающие границы в наносекундах UTC"
+    },
+    "realized_correlation_quantiles": {
+      "en": "Distribution of measured correlations",
+      "ru": "Квантили измеренных корреляций"
+    },
+    "candidate": {
+      "en": "Variant being assessed",
+      "ru": "Проверяемый вариант"
+    },
+    "decision": {
+      "en": "Outcome under the stated rule",
+      "ru": "Решение по заданному правилу"
+    },
+    "method": {
+      "en": "Calculation method",
+      "ru": "Метод расчёта"
+    },
+    "path_fingerprint": {
+      "en": "Path identity",
+      "ru": "Отпечаток траектории"
+    },
+    "failure": {
+      "en": "Reason a run failed",
+      "ru": "Причина сбоя запуска"
+    },
+    "metric_id": {
+      "en": "Measure identifier",
+      "ru": "Идентификатор показателя"
+    },
+    "fitted": {
+      "en": "Fitted values or configuration",
+      "ru": "Подобранные значения или настройки"
+    },
+    "fitted_configuration_fingerprint": {
+      "en": "Fitted settings identity",
+      "ru": "Отпечаток подобранных параметров"
+    },
+    "holdout_source_sha256": {
+      "en": "Digest of the held-out input",
+      "ru": "Контрольная сумма отложенных данных"
+    },
+    "holdout_rows": {
+      "en": "Held-out row count",
+      "ru": "Число отложенных строк"
+    },
+    "ensemble": {
+      "en": "Collection of simulated paths",
+      "ru": "Набор смоделированных траекторий"
+    },
+    "measurements": {
+      "en": "Per-measure observations",
+      "ru": "Наблюдения по каждому показателю"
+    },
+    "decisions": {
+      "en": "Results under fixed tolerances",
+      "ru": "Результаты при заданных допусках"
+    },
+    "turns": {
+      "en": "Turning point comparison",
+      "ru": "Сравнение точек разворота"
+    },
+    "frame": {
+      "en": "Table of observations",
+      "ru": "Таблица наблюдений"
+    },
+    "comparable_volume": {
+      "en": "Whether volume uses comparable units",
+      "ru": "Сопоставимы ли единицы объёма"
+    },
+    "fit": {
+      "en": "Result of fitting the training period",
+      "ru": "Результат подбора на обучающем периоде"
+    },
+    "expected_turns": {
+      "en": "Reference turning points",
+      "ru": "Эталонные точки разворота"
+    },
+    "prepared": {
+      "en": "Evaluation inputs fixed in advance",
+      "ru": "Заранее заданные условия проверки"
+    },
+    "minimum_observations": {
+      "en": "Minimum usable sample size",
+      "ru": "Минимальный объём пригодной выборки"
+    },
+    "event_log_floor": {
+      "en": "Smallest log move treated as an event",
+      "ru": "Порог события в логарифмах цены"
+    },
+    "bootstrap_replicates": {
+      "en": "Resamples for uncertainty estimates",
+      "ru": "Число повторных выборок для оценки неопределённости"
+    },
+    "bootstrap_block_bars": {
+      "en": "Consecutive bars per resampled block",
+      "ru": "Длина блока повторной выборки в свечах"
+    },
+    "bootstrap_seed": {
+      "en": "Independent seed for resampling",
+      "ru": "Отдельное начальное состояние для повторной выборки"
+    },
+    "name": {
+      "en": "Parameter name",
+      "ru": "Имя параметра"
+    },
+    "interval_95": {
+      "en": "Estimated 95% interval",
+      "ru": "Оценка 95%-го интервала"
+    },
+    "interval_replicates": {
+      "en": "Usable resamples for the interval",
+      "ru": "Число пригодных выборок для интервала"
+    },
+    "interval_reason": {
+      "en": "Explanation of unavailable uncertainty",
+      "ru": "Причина отсутствия оценки неопределённости"
+    },
+    "estimates": {
+      "en": "Observed parameter estimates",
+      "ru": "Оценки по наблюдениям"
+    },
+    "controls": {
+      "en": "Values usable by the model",
+      "ru": "Параметры, доступные модели"
+    },
+    "specification": {
+      "en": "Model parameter definitions",
+      "ru": "Описание параметров модели"
+    },
+    "target_fraction": {
+      "en": "Total phase return as a fraction",
+      "ru": "Доходность за фазу в долях"
+    },
+    "drift_log_return_per_bar": {
+      "en": "Log-price drift per bar",
+      "ru": "Сдвиг логарифма цены за свечу"
+    },
+    "waves": {
+      "en": "Stochastic phase settings",
+      "ru": "Настройки случайных волн"
+    },
+    "configuration": {
+      "en": "Editable generation inputs",
+      "ru": "Редактируемые параметры генерации"
+    },
+    "nonzero_count": {
+      "en": "Number of nonzero values",
+      "ru": "Число ненулевых значений"
+    },
+    "estimate": {
+      "en": "Point estimate",
+      "ru": "Точечная оценка"
+    },
+    "training_count": {
+      "en": "Training sample size",
+      "ru": "Размер обучающей выборки"
+    },
+    "holdout_count": {
+      "en": "Independent sample size",
+      "ru": "Размер отложенной выборки"
+    },
+    "training_start": {
+      "en": "Beginning of the fitted period",
+      "ru": "Начало периода подбора"
+    },
+    "training_end": {
+      "en": "End of the fitted period",
+      "ru": "Конец периода подбора"
+    },
+    "clock_kind": {
+      "en": "Type of schedule",
+      "ru": "Вид расписания"
+    },
+    "close_log_return": {
+      "en": "Log return between closes",
+      "ru": "Логарифмическая доходность между закрытиями"
+    },
+    "body_log_return": {
+      "en": "Open-to-close log return",
+      "ru": "Логарифмическая доходность от открытия до закрытия"
+    },
+    "range_log_ratio": {
+      "en": "Logarithm of high divided by low",
+      "ru": "Логарифм отношения максимума к минимуму"
+    },
+    "upper_wick_log_ratio": {
+      "en": "Upper wick in log prices",
+      "ru": "Верхняя тень в логарифмах цены"
+    },
+    "lower_wick_log_ratio": {
+      "en": "Lower wick in log prices",
+      "ru": "Нижняя тень в логарифмах цены"
+    },
+    "within_window_gap_log_return": {
+      "en": "Opening gap inside a session",
+      "ru": "Логарифмический разрыв внутри сессии"
+    },
+    "scheduled_opening_gap_log_return": {
+      "en": "Opening gap across a closure",
+      "ru": "Логарифмический разрыв после перерыва"
+    },
+    "consecutive_body_correlation": {
+      "en": "Lag-one body return correlation",
+      "ru": "Корреляция доходностей тел соседних свечей"
+    },
+    "consecutive_volume_correlation": {
+      "en": "Lag-one volume correlation",
+      "ru": "Корреляция объёмов соседних свечей"
+    },
+    "volume_abs_body_correlation": {
+      "en": "Correlation of volume with absolute body return",
+      "ru": "Корреляция объёма с модулем доходности тела свечи"
+    },
+    "holdout_fraction": {
+      "en": "Share set aside before fitting",
+      "ru": "Доля данных, отложенная до подбора"
+    },
+    "sideways_log_per_bar": {
+      "en": "Log-slope threshold for sideways phases",
+      "ru": "Порог наклона для боковика в логарифмах цены за свечу"
+    },
+    "candidate_intervals": {
+      "en": "Intervals considered for segmentation",
+      "ru": "Интервалы, рассмотренные при разбиении"
+    },
+    "log_slope_per_bar": {
+      "en": "Log-price slope per bar",
+      "ru": "Наклон логарифма цены за свечу"
+    },
+    "direction": {
+      "en": "Phase direction",
+      "ru": "Направление фазы"
+    },
+    "log_price_rmse": {
+      "en": "Root mean squared error in log prices",
+      "ru": "Среднеквадратичная ошибка логарифма цены"
+    },
+    "candidate_stride": {
+      "en": "Step between candidate boundaries",
+      "ru": "Шаг между возможными границами"
+    },
+    "equal_window_boundaries": {
+      "en": "Boundaries for the equal-length control",
+      "ru": "Границы равных контрольных окон"
+    },
+    "equal_window_log_price_rmse": {
+      "en": "Log-price error of the equal-window control",
+      "ru": "Ошибка логарифма цены при равных окнах"
+    },
+    "absolute_errors": {
+      "en": "Absolute timing errors",
+      "ru": "Абсолютные ошибки положения границ"
+    },
+    "missed_turns": {
+      "en": "Unmatched reference turns",
+      "ru": "Пропущенные эталонные развороты"
+    },
+    "extra_splits": {
+      "en": "Unmatched model boundaries",
+      "ru": "Лишние границы модели"
+    },
+    "estimated": {
+      "en": "Estimated positions",
+      "ru": "Оценённые позиции"
+    },
+    "expected": {
+      "en": "Expected positions",
+      "ru": "Ожидаемые позиции"
+    },
+    "tolerance_bars": {
+      "en": "Allowed distance in bars",
+      "ru": "Допустимое расстояние в свечах"
+    },
+    "levels": {
+      "en": "Requested quantile probabilities",
+      "ru": "Заданные уровни квантилей"
+    },
+    "candidate_quantiles": {
+      "en": "Quantiles across generated paths",
+      "ru": "Квантили по смоделированным траекториям"
+    },
+    "error_quantiles": {
+      "en": "Quantiles of discrepancies",
+      "ru": "Квантили расхождений"
+    },
+    "reasons": {
+      "en": "Explanations with counts",
+      "ru": "Причины с числом случаев"
+    },
+    "evaluation": {
+      "en": "Independent evaluation result",
+      "ru": "Результат независимой проверки"
+    },
+    "descriptive_shape": {
+      "en": "Shape comparison on the fitted period",
+      "ru": "Сравнение формы на периоде подбора"
+    },
+    "library_version": {
+      "en": "Recorded library version",
+      "ru": "Зафиксированная версия библиотеки"
+    },
+    "shape": {
+      "en": "Piecewise description of the source path",
+      "ru": "Описание исходной траектории по участкам"
+    },
+    "training_diagnostics": {
+      "en": "Fit evidence from training observations only",
+      "ru": "Результаты подбора только на обучающей выборке"
+    },
+    "report": {
+      "en": "Report to render or save",
+      "ru": "Отчёт для отображения или записи"
+    },
+    "end": {
+      "en": "Closing boundary",
+      "ru": "Конечная граница"
+    },
+    "volatility_log_return_per_bar": {
+      "en": "Standard deviation of one-bar log returns",
+      "ru": "Стандартное отклонение логарифмической доходности за свечу"
+    },
+    "gap_probability": {
+      "en": "Probability of an opening gap",
+      "ru": "Вероятность разрыва на открытии"
+    },
+    "gap_log_return_std": {
+      "en": "Standard deviation of the log gap",
+      "ru": "Стандартное отклонение логарифмического разрыва"
+    },
+    "wick_probability": {
+      "en": "Probability of a wick",
+      "ru": "Вероятность появления тени"
+    },
+    "wick_log_return_scale": {
+      "en": "Scale of wick lengths in log prices",
+      "ru": "Масштаб длин теней в логарифмах цены"
+    },
+    "volume_base": {
+      "en": "Reference activity level",
+      "ru": "Опорный уровень объёма"
+    },
+    "volume_log_sigma": {
+      "en": "Log-volume noise scale",
+      "ru": "Масштаб шума логарифма объёма"
+    },
+    "volume_persistence": {
+      "en": "Carryover of earlier volume fluctuations",
+      "ru": "Влияние предыдущих отклонений объёма"
+    },
+    "volume_return_coupling": {
+      "en": "Sensitivity of volume to price movements",
+      "ru": "Чувствительность объёма к движению цены"
+    },
+    "baseline_fingerprint": {
+      "en": "Unchanged run identity",
+      "ru": "Отпечаток контрольного запуска"
+    },
+    "stressed_fingerprint": {
+      "en": "Stressed run identity",
+      "ru": "Отпечаток запуска с воздействием"
+    },
+    "clock_changed": {
+      "en": "Whether the schedules differ",
+      "ru": "Различаются ли расписания"
+    },
+    "innovation_sha256": {
+      "en": "Digest of matched random draws",
+      "ru": "Контрольная сумма общих случайных величин"
+    },
+    "first_changed_bar": {
+      "en": "First differing bar, counted from zero",
+      "ru": "Индекс первого отличия с нуля"
+    },
+    "baseline_drawdown": {
+      "en": "Maximum drawdown of the control",
+      "ru": "Максимальная просадка контрольного ряда"
+    },
+    "stressed_drawdown": {
+      "en": "Maximum drawdown under stress",
+      "ru": "Максимальная просадка при воздействии"
+    },
+    "stressed": {
+      "en": "Plan with scheduled interventions",
+      "ru": "План с заданными воздействиями"
+    },
+    "baseline_chunk_size": {
+      "en": "Control batch length",
+      "ru": "Длина порции контрольного ряда"
+    },
+    "stressed_chunk_size": {
+      "en": "Stressed batch length",
+      "ru": "Длина порции ряда с воздействием"
+    }
+  }
+}

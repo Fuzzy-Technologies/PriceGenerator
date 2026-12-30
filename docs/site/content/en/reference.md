@@ -9,6 +9,8 @@ redirect_from:
 ---
 # Working with candle data
 
+[2.4 preview · scenario API, terminal gallery and replay](scenario-guide.md#wave-editor)
+
 ## CSV and volume
 {: #csv }
 
