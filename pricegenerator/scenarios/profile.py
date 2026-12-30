@@ -92,7 +92,16 @@ def _LogRatio(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
 
     difference = numerator - denominator
     nearby = np.abs(difference) <= denominator / 2
-    result = np.log(numerator) - np.log(denominator)
+    # Equal growth factors must yield identical returns at every price
+    # level. Subtract logarithms only outside the normal ratio range.
+    with np.errstate(over="ignore", under="ignore"):
+        ratio = numerator / denominator
+
+    extreme = ~np.isfinite(ratio) | (ratio < np.finfo(float).tiny)
+    result = np.empty_like(difference, dtype=float)
+    ordinary = ~(nearby | extreme)
+    result[ordinary] = np.log(ratio[ordinary])
+    result[extreme] = np.log(numerator[extreme]) - np.log(denominator[extreme])
     result[nearby] = np.log1p(difference[nearby] / denominator[nearby])
 
     return result

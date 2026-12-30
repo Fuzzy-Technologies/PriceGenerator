@@ -1,6 +1,6 @@
 """Check training-only moment estimation against hand-calculated candle paths."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
 from statistics import correlation
@@ -189,3 +189,20 @@ def test_DecimalSplitMatchesSeparatedTrainingInput(tmp_path):
     assert (isolated.training_count, isolated.holdout_count) == (2, 0)
     assert split.training_fingerprint == isolated.training_fingerprint
     assert split.volume == isolated.volume and split.volume.mean == .5
+
+
+@pytest.mark.parametrize("factor", [2.0, 3.0, .5, .25])
+def test_GeometricPricesKeepConstantLogReturns(tmp_path, factor):
+    """Scaling a price must not introduce volatility or correlation into a constant ratio."""
+
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    rows = []
+
+    for index in range(31):
+        opening, closing = factor ** index, factor ** (index + 1)
+        instant = start + timedelta(days=index)
+        rows.append(f"{instant.isoformat()},{opening},{max(opening, closing)},{min(opening, closing)},{closing},{index + 1}")
+
+    profile = ProfileTrainingWindow(ReadReference(_Write(tmp_path / "geometric.csv", *rows)))
+    assert profile.close_log_return.population_stddev == profile.body_log_return.population_stddev == 0
+    assert profile.consecutive_body_correlation.estimate.value is None
