@@ -36,6 +36,12 @@ python -m pricegenerator chart candles.csv --analysis --output chart.html --view
 
 Use the wheel or box zoom to inspect an interval. **Export PNG** saves the visible chart and overlays. Direct static export to PNG/JPEG needs `pricegenerator[export]`. A static export with `--analysis` includes the statistics under the plot. SVG and offline HTML work with the base installation.
 
+### Price scale
+
+**Price scale** controls the price pane independently of volume. **Linear** keeps prices proportional. **Compressed** keeps a linear middle and compresses both tails so ordinary candles stay visible alongside an extreme high, low or body. The caption and exported PNG identify the mode. Ticks, the crosshair and tooltip use the original price units.
+
+With at least 20 visible candles, **Auto** compares the complete price range with the band from the 10th percentile of lows to the 90th percentile of highs. It compresses at eight times that width and returns to linear below four. A sustained move of three consecutive candle bodies beyond the same side of the band keeps the scale linear when the bodies are more than two band widths past the edge. Manual selections persist through navigation, theme and indicator changes, and **Reset view**.
+
 ### Volume scale
 
 In offline HTML, **Volume scale** defaults to **Auto**. Select **Linear** for proportional bar heights or **Logarithmic** to see ordinary bars alongside a spike. The volume pane and exported PNG show the active scale. A manual choice stays active after zooming, panning, changing the theme or indicators, and resetting the view.
