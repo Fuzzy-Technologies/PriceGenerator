@@ -35,7 +35,55 @@
         if (!Number.isFinite(interval)) interval = 3600000;
         const bounds = {interval, startValue: data[0] - interval / 2,
             endValue: data[data.length - stride] + interval / 2};
-        const overview = source.View(bounds.startValue, bounds.endValue, 384).rows.map((row) => [row.lastTime, row.close]);
+        function TimeIndex(time, includeEqual) {
+            let first = 0;
+            let end = source.count;
+            while (first < end) {
+                const index = Math.floor((first + end) / 2);
+                const candidate = data[index * stride];
+                if (candidate < time || (includeEqual && candidate === time)) first = index + 1;
+                else end = index;
+            }
+            return first;
+        }
+
+        function CloseOverview() {
+            // The context line reads the last close in each time bin. It needs no volume total.
+            const count = Math.min(384, source.count);
+            const span = bounds.endValue - bounds.startValue;
+            const points = [];
+            let previous = 0;
+            for (let bin = 1; bin <= count; bin += 1) {
+                const end = count === source.count ? bin : bin === count ? source.count :
+                    TimeIndex(bounds.startValue + span * (bin / count), false);
+                if (end > previous) {
+                    const tail = (end - 1) * stride;
+                    points.push([data[tail], data[tail + 4]]);
+                }
+                previous = end;
+            }
+            return points;
+        }
+
+        function BoundedView(start, end, pixels) {
+            let view;
+            try {
+                view = source.View(start, end, pixels);
+            } catch (error) {
+                if (!(error instanceof RangeError) || error.message !== "Fractional volume total exceeds the finite chart range") {
+                    throw error;
+                }
+            }
+            if (view && view.rows.every((row) => row.volume !== null)) return {view, omitted: 0};
+
+            const first = view?.firstIndex ?? TimeIndex(start, false);
+            const stop = view?.endIndex ?? TimeIndex(end, true);
+            const tail = Math.max(first, stop - Math.min(1000, Math.floor(pixels)));
+            // A complete exact window never sums volumes. Retain the original buffer for later zoom.
+            return {view: source.View(data[tail * stride], data[(stop - 1) * stride], pixels), omitted: tail - first};
+        }
+
+        const overview = CloseOverview();
         const markers = new Map();
         for (const marker of meta.markers) {
             if (!markers.has(marker.candle_index)) markers.set(marker.candle_index, []);
@@ -47,14 +95,13 @@
         function Project({startValue, endValue}, pixels) {
             const fullRange = startValue === bounds.startValue && endValue === bounds.endValue;
             if (fullRange && pixels === fullBudget) return full;
-            const view = source.View(startValue, endValue, pixels);
+            const {view, omitted} = BoundedView(startValue, endValue, pixels);
             const candles = [];
             const points = [];
             const series = meta.series.map((item) => ({...item, values: []}));
             const stress = [];
             const pressure = [];
             for (const row of view.rows) {
-                if (row.volume === null) throw new RangeError("Volume total is outside the finite chart range; zoom in to a shorter interval");
                 const datetime = new Date(row.lastTime).toISOString();
                 const bucket = row.aggregate ? {firstTime: new Date(row.firstTime).toISOString(), barCount: row.barCount,
                     volumeExact: row.volumeExact} : null;
@@ -68,11 +115,15 @@
                     pressure.push(row.series.slice(seriesCount + 3));
                 }
             }
-            const label = view.barCount === 0 ? "No candles in this interval" : view.aggregate ?
+            const available = view.barCount.toLocaleString("en-US");
+            const requested = (view.barCount + omitted).toLocaleString("en-US");
+            const notice = omitted ? `Volume totals exceed the finite chart range. Showing the last ${available} of ${requested} original candles. Zoom to inspect earlier candles.` : "";
+            const label = omitted ? `Volume overflow · last ${available} of ${requested} original candles` :
+                view.barCount === 0 ? "No candles in this interval" : view.aggregate ?
                 `${view.rows.length.toLocaleString("en-US")} groups · ${view.barCount.toLocaleString("en-US")} source candles` :
-                `${view.barCount.toLocaleString("en-US")} original candles`;
+                `${available} original candles`;
             const snapshot = {...meta, candles, series, markers: points, ...(meta.fuzzy ? {stress, pressure} : {}),
-                viewport: {...bounds, overview, label, markers: markers.size > 0}};
+                viewport: {...bounds, overview, label, notice, markers: markers.size > 0}};
             if (fullRange) {
                 fullBudget = pixels;
                 full = snapshot;

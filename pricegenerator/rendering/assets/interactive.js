@@ -9,6 +9,7 @@
     const FUZZY_AXIS = "fuzzy-balance";
     const FUZZY_LEGEND = "fuzzy-mode";
     const FUZZY_LABELS = {stress: "Market Stress", pressure: "Bulls/Bears"};
+    const READY = "Ready. Drag to pan; use the wheel to zoom. All timestamps are UTC.";
     const GROUP_HINTS = new Map([
         ["Close limits and trends", "Highest, lowest and first-to-last close guides. They use the entire series."],
         ["Midpoint", "Mark the price halfway between each candle’s high and low."],
@@ -402,10 +403,13 @@
             chart.setOption({yAxis: options.yAxis, tooltip: {formatter: options.tooltip.formatter},
                 graphic: [options.graphic.find(({id}) => id === "viewport-resolution")],
                 series: options.series.map(({id, data}) => ({id, data}))});
+            const previousNotice = spec.viewport.notice;
             spec = next;
             if (spec.pressure) timestamps = spec.candles.map((candle) => Date.parse(candle.datetime));
             displayed = signature;
             UpdateViewLabel();
+            if (next.viewport.notice) status.textContent = next.viewport.notice;
+            else if (previousNotice && status.textContent?.includes(previousNotice)) status.textContent = READY;
         }
         function ScheduleView() {
             if (!viewport || viewRequest !== null) return;
@@ -552,7 +556,8 @@
             chart.dispatchAction({type: "dataZoom", startValue, endValue: startValue + target});
         });
         return {Reset, SetBoxZoom, FullRange, PreviousZoom, ToggleGroup, ToggleReduced, SetFuzzyMode, SetTheme, ExportPNG, Resize,
-            Dispose, Listen, groups, seriesLabels, Selected, chart, get fuzzyMode() {return fuzzyMode;}, get boxZoom() {return boxZoom;}};
+            Dispose, Listen, groups, seriesLabels, Selected, chart, get fuzzyMode() {return fuzzyMode;}, get boxZoom() {return boxZoom;},
+            get viewportNotice() {return spec.viewport?.notice || "";}};
     }
 
     function LoadBranding(branding, environment) {
@@ -613,8 +618,9 @@
         buttons.forEach((button) => controller.Listen(button, "click", () => {
             try {
                 const message = actions[button.dataset.action](button);
-                status.textContent = message || (controller.boxZoom ?
+                const feedback = message || (controller.boxZoom ?
                     "Drag a rectangle to zoom the time range." : "Drag to pan; use the wheel to zoom.");
+                status.textContent = controller.viewportNotice ? feedback + " " + controller.viewportNotice : feedback;
                 box.setAttribute("aria-pressed", String(controller.boxZoom));
                 UpdateModeButtons();
             } catch (error) {
@@ -678,7 +684,7 @@
             chart.setOption(BuildOptions(spec, theme, images, chart.getWidth(), chart.getHeight()));
             controller = CreateController(chart, spec, theme, images, container, environment, viewport, status);
             if (spec.show_controls) AttachControls(controller, controls, status, environment, themes, spec.theme);
-            status.textContent = "Ready. Drag to pan; use the wheel to zoom. All timestamps are UTC.";
+            status.textContent = controller.viewportNotice || READY;
             return controller;
         } catch (error) {
             if (controller) controller.Dispose();
