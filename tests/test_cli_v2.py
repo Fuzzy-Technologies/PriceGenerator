@@ -123,7 +123,7 @@ def test_ModuleEntryPointHasOnlyModernCommands():
 
     completed = subprocess.run([sys.executable, "-m", "pricegenerator", "--help"], capture_output=True, text=True, check=False)
     assert completed.returncode == 0, f"Module entry point failed: {completed.stderr}"
-    assert "generate,replay,validate,analyze,compare,chart,monte-carlo,replay-ensemble" in completed.stdout, "Module entry point did not expose modern commands"
+    assert "generate,fit,replay,validate,analyze,compare,chart,monte-carlo,replay-ensemble" in completed.stdout, "Module entry point did not expose modern commands"
     assert "--legacy" not in completed.stdout, "Historical command alias remains active"
 
 
