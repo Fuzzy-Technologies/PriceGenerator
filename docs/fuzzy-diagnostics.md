@@ -146,4 +146,78 @@ shows the frozen profile's score distribution, clipping and full traces on
 independently sourced hourly bars. The study uses a separate earlier window
 for its reference levels and reports descriptive results.
 
+## Unusual volume
+
+`unusual-volume-median-v1` is an experimental Python diagnostic for individual
+closed candles. The baseline is the median volume of the previous 51 recorded
+candles. The context is the median of the previous three. Both exclude the
+current bar. Sessions and other time gaps keep their original timestamps and
+leave these windows counting recorded candles. Volume and both medians use the
+source's volume unit, including fractional and zero values.
+
+Let `v` be the current volume, `b` the baseline and `c` the context. The
+result keeps `r = v / b`, the relative deviation `r - 1` and the previous
+activity ratio `c / b`. The confirmation input is
+`q = min(c / b, 3 * min(1, c / max(v, b)))`. An unusually large bar on an
+already busy background can therefore be a **spike**. The labels use
+`r < 2` for **ordinary**, `r >= 2` and `q < 2` for **spike**, and
+`r >= 2` and `q >= 2` for **sustained**.
+The last case requires a previous median at least twice the baseline and at
+least two thirds of the current bar. As a new activity level fills the baseline,
+its ratio approaches 1.
+
+Ordinary membership is 1 at coordinates 0 to 1 and declines linearly
+to 0 at 3. Elevated membership is its complement. Inference clips
+`r` to 3 while retaining the original ratio and deviation. `q` is already
+bounded by 3. The four weight-1 rules use min for conjunction and max for
+aggregation. The ordinary, spike and sustained consequents have centers
+0.25, 0.50 and 0.75. Each is a symmetric triangle of half-width 0.25. The
+centroid uses the domain `[0, 1]`, with scores between 0.25 and 0.75. The
+fuzzy score blends nearby cases while the status applies the explicit cutoff.
+
+| Current volume | Confirmation | Consequent |
+| -------------- | ------------ | ---------- |
+| Ordinary       | Ordinary     | Ordinary   |
+| Ordinary       | Elevated     | Ordinary   |
+| Elevated       | Ordinary     | Spike      |
+| Elevated       | Elevated     | Sustained  |
+
+The first 51 bars have status `warm-up`. A zero denominator has status
+`zero-reference`. A ratio outside binary64 has status `ratio-overflow`.
+Those states have no score, and the original volumes and finite inputs remain
+available. Zero volume with a positive baseline gives a ratio of 0. A constant
+positive baseline is usable. A missing or invalid volume follows canonical
+OHLCV validation.
+
+```python
+from pricegenerator import ReadCSV
+from pricegenerator.volume_diagnostics import DiagnoseUnusualVolume, UnusualVolume
+
+result = UnusualVolume(ReadCSV("prices.csv"))
+print(result.tail())
+trace = DiagnoseUnusualVolume(volume=2, reference_volume=1, prior_median_volume=1)
+print(trace.ToDict())
+```
+
+In the scalar example, `r = 2` and `q = 1`. The ordinary and spike triangles are
+both clipped at 0.5. Their upper envelope is symmetric about 0.375, so the
+centroid is exactly 0.375. The batch path integrates the same piecewise
+linear envelope and is checked against the public FuzzyRoutines scalar trace.
+
+Market Stress uses a recent **mean** over ten bars against the **mean** of the
+preceding 50, then combines activity and range. Its activity ratio still
+reflects an earlier spike while that spike remains in the ten-bar window.
+The individual-bar diagnostic compares only volume to a median baseline.
+A range shock at an unchanged volume leaves its volume evidence and score
+unchanged. The display axis does not enter the calculation.
+
+In the Windows acceptance fixture from #295, the 3,982,858-count peak had a
+baseline of 2,124 and a prior median of 5,732. The raw ratio was 1,875.17
+and confirmation was 0.00432, so the diagnostic marked it as a spike with
+a score of 0.50. The following bar returned to ordinary at 1.27 times its
+median. Market Stress activity was still 130.27 times its mean reference,
+since its ten-bar window still included the peak. The index combines relative
+volume and confirmation. Use the raw ratio to compare the magnitudes of
+individual bars.
+
 [Русский](site/content/ru/scenario-guide.md#стресс-рынка)
