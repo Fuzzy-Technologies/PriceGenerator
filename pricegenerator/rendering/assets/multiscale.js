@@ -13,6 +13,21 @@
         return bytes;
     }
 
+    function VolumeReference(data, stride) {
+        // Sort a scratch column once. Projections may contain grouped totals, a tail or no candles.
+        const positive = new Float64Array(data.length / stride);
+        let count = 0;
+        for (let offset = 5; offset < data.length; offset += stride) {
+            if (data[offset] > 0) positive[count++] = data[offset];
+        }
+        if (!count) return 1;
+        positive.subarray(0, count).sort();
+        const middle = Math.floor(count / 2);
+        const median = count % 2 ? positive[middle] :
+            positive[middle - 1] + (positive[middle] - positive[middle - 1]) / 2;
+        return Math.max(median / 100, Number.MIN_VALUE);
+    }
+
     function Open(meta, element) {
         const bytes = Decode(element.textContent);
         element.remove();
@@ -84,6 +99,7 @@
         }
 
         const overview = CloseOverview();
+        const volumeReference = VolumeReference(data, stride);
         const markers = new Map();
         for (const marker of meta.markers) {
             if (!markers.has(marker.candle_index)) markers.set(marker.candle_index, []);
@@ -123,7 +139,7 @@
                 `${view.rows.length.toLocaleString("en-US")} groups · ${view.barCount.toLocaleString("en-US")} source candles` :
                 `${available} original candles`;
             const snapshot = {...meta, candles, series, markers: points, ...(meta.fuzzy ? {stress, pressure} : {}),
-                viewport: {...bounds, overview, label, notice, markers: markers.size > 0}};
+                viewport: {...bounds, overview, volumeReference, label, notice, markers: markers.size > 0}};
             if (fullRange) {
                 fullBudget = pixels;
                 full = snapshot;

@@ -83,3 +83,30 @@ test("packed volume overflow falls back to bounded original candles and recovers
     assert.equal(ordinary.candles.reduce((count, row) => count + (row.bucket?.barCount ?? 1), 0), 1000);
     assert.equal(ordinary.candles.reduce((total, row) => total + row.volume, 0), 125);
 });
+
+test("every viewport uses the positive median of the original volume observations", () => {
+    globalThis.PriceGeneratorVisibleRange = require("../../pricegenerator/rendering/assets/visible_range.js");
+    require("../../pricegenerator/rendering/assets/multiscale.js");
+    const time = (index) => Date.UTC(2026, 0, 1) + index * 60000;
+    for (const [volumes, expected] of [
+        [[...Array(20).fill(10), ...Array(80).fill(1000)], 10],
+        [[8, 0, 2, 0, 104, 52], .3],
+        [[0, .125, 0, 0, 0], .00125],
+        [[0, 0, 0, 0], 1],
+        [[0, Number.MIN_VALUE, 0, 0], Number.MIN_VALUE],
+        [[0, Number.MAX_VALUE, Number.MAX_VALUE, 0], Number.MAX_VALUE / 100],
+    ]) {
+        const packed = Buffer.alloc(volumes.length * 6 * 8);
+        volumes.forEach((volume, index) => {
+            const row = [time(index), 100, 103, 99, 102, volume];
+            row.forEach((value, column) => packed.writeDoubleLE(value, (index * 6 + column) * 8));
+        });
+        const source = {textContent: packed.toString("base64"), remove() {}};
+        const chart = globalThis.PriceGeneratorMultiscale.Open({series: [], markers: []}, source);
+        const zoom = {startValue: time(0), endValue: time(Math.min(volumes.length - 2, 19))};
+        for (const view of [chart.Project(chart.bounds, 512), chart.Project(chart.bounds, 2), chart.Project(zoom, 512)]) {
+            assert.equal(view.viewport.volumeReference, expected, view.viewport.label);
+        }
+        assert.deepEqual(chart.Project(chart.bounds, 512).candles.map(({volume}) => volume), volumes);
+    }
+});
