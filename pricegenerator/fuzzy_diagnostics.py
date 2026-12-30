@@ -398,6 +398,18 @@ def _WindowBalance(changes, window):
     return np.clip(balance, -1, 1)
 
 
+def _DirectionalMoves(open_prices, closes):
+    """Return the two aligned price changes used by directional pressure."""
+
+    import numpy as np
+
+    closes = np.asarray(closes, dtype=np.float64)
+    opens = np.asarray(open_prices, dtype=np.float64)
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        return np.diff(closes), closes[1:] - opens[1:]
+
+
 def _PressureValues(open_prices, closes, observation_window: int = DEFAULT_OBSERVATION_WINDOW):
     """Return aligned score and inputs for already validated, ordered candles."""
 
@@ -413,13 +425,7 @@ def _PressureValues(open_prices, closes, observation_window: int = DEFAULT_OBSER
     if observation_window >= len(closes):
         return scores, path, body
 
-    closes = np.asarray(closes, dtype=np.float64)
-    opens = np.asarray(open_prices, dtype=np.float64)
-
-    with np.errstate(over="ignore", invalid="ignore"):
-        close_moves = np.diff(closes)
-        body_moves = closes[1:] - opens[1:]
-
+    close_moves, body_moves = _DirectionalMoves(open_prices, closes)
     path[observation_window:] = _WindowBalance(close_moves, observation_window)
     body[observation_window:] = _WindowBalance(body_moves, observation_window)
     ready = np.isfinite(path) & np.isfinite(body)
