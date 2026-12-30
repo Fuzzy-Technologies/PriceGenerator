@@ -2,7 +2,7 @@
 
 from itertools import islice
 import math
-from typing import TYPE_CHECKING, Iterator
+from typing import TYPE_CHECKING, Callable, Iterator
 
 import numpy as np
 
@@ -208,13 +208,17 @@ def _WaveEventValue(events: dict[str, "EventSpec"], kind: str, bar: int) -> floa
     return _WAVE_EVENT_DEFAULTS[kind]
 
 
-def GenerateWavesBatches(plan: "ScenarioPlan", *, batch_size: int = DEFAULT_BATCH_SIZE) -> Iterator[list[tuple[float, float, float, float, float]]]:
+def GenerateWavesBatches(
+    plan: "ScenarioPlan", *, batch_size: int = DEFAULT_BATCH_SIZE, innovation_trace: Callable[[bytes], None] | None = None,
+) -> Iterator[list[tuple[float, float, float, float, float]]]:
     """Yield timestamp-free waves_v1 OHLCV rows with continuous serial state.
 
     Apply an opening gap to the previous close, then draw the candle body,
     wicks and positive continuous volume. Volatility multipliers affect body
     volatility, and volume multipliers affect emitted volume only. Keep the
     latent log activity, previous close and innovation ordinals across phases.
+    When requested, send the actual draws in ordinal order as immutable
+    little-endian binary64 values to the trace consumer before applying events.
     """
 
     from pricegenerator.scenarios.plan import ScenarioPlan
@@ -243,6 +247,10 @@ def GenerateWavesBatches(plan: "ScenarioPlan", *, batch_size: int = DEFAULT_BATC
 
     for offset in range(0, plan.horizon, batch_size):
         draws = rng.DrawBatch(min(batch_size, plan.horizon - offset))
+
+        if innovation_trace is not None:
+            innovation_trace(draws.astype("<f8", copy=False).tobytes())
+
         rows = []
 
         for bar, (gap_uniform, gap_normal, body_normal, upper_uniform, upper_normal,
