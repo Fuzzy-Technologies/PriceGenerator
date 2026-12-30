@@ -154,6 +154,47 @@ def test_FailedGenerationLeavesNoPublishedFiles(tmp_path):
     assert not list(tmp_path.iterdir()), "A failed run leaked part of its CSV bundle"
 
 
+@pytest.mark.parametrize("before,after,key", [
+    ('{"artifacts":', '{"artifacts":null,"artifacts":', "artifacts"),
+    ('"rows":10', '"rows":10,"rows":10', "rows"),
+])
+def test_ManifestRejectsRepeatedKeys(tmp_path, before, after, key):
+    """Reject ambiguous root and nested fields before comparing provenance."""
+
+    source = tmp_path / "source"
+    ExportBasket(_Spec(), source)
+    manifest = source / "basket-manifest.json"
+    original = manifest.read_text(encoding="utf-8")
+    edited = original.replace(before, after, 1)
+    assert edited != original
+    manifest.write_text(edited, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=f"duplicate basket manifest key: {key}"):
+        ReplayBasket(source, tmp_path / "replay")
+
+    assert not (tmp_path / "replay").exists()
+
+
+def test_ManifestRejectsSymlink(tmp_path):
+    """Require the original manifest inside the verified bundle directory."""
+
+    source = tmp_path / "source"
+    ExportBasket(_Spec(), source)
+    manifest = source / "basket-manifest.json"
+    external = manifest.rename(tmp_path / "external.json")
+
+    try:
+        manifest.symlink_to(external)
+
+    except OSError as error:
+        pytest.skip(f"symlink creation unavailable: {error}")
+
+    with pytest.raises(ValueError, match="manifest must be a regular file"):
+        ReplayBasket(source, tmp_path / "replay")
+
+    assert not (tmp_path / "replay").exists()
+
+
 def test_NumericalZeroVarianceRejectsCorrelation(tmp_path):
     """Reject a valid OHLCV file that provides no variation for a Pearson estimate."""
 

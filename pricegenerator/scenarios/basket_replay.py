@@ -117,11 +117,30 @@ def ExportBasket(spec: BasketSpec, destination: str | Path, *, chunk_size: int =
     return _Build(spec, Path(destination), chunk_size)
 
 
+def _UniqueObject(pairs: list[tuple[str, object]]) -> dict:
+    """Reject ambiguous JSON input even when repeated keys have equal values."""
+
+    result = {}
+
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate basket manifest key: {key}")
+
+        result[key] = value
+
+    return result
+
+
 def _VerifiedArtifacts(directory: Path) -> tuple[BasketSpec, dict, dict]:
     """Verify provenance, original artifact bytes, canonical values and alignment."""
 
+    manifest_path = directory / _MANIFEST
+
+    if manifest_path.is_symlink():
+        raise ValueError("basket manifest must be a regular file, not a symlink")
+
     try:
-        manifest = json.loads((directory / _MANIFEST).read_text(encoding="utf-8"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"), object_pairs_hook=_UniqueObject)
 
     except (UnicodeError, json.JSONDecodeError) as error:
         raise ValueError("invalid experimental basket manifest JSON") from error
