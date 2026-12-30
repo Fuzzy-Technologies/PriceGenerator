@@ -6,6 +6,7 @@ from datetime import datetime
 from functools import partial
 import re
 from math import ceil
+from pathlib import Path
 from threading import Event
 from time import monotonic
 
@@ -26,6 +27,7 @@ from pricegenerator.config import REGIME_MODEL_VERSIONS, GenerationConfig
 from pricegenerator.rng import RNG_ENGINE_CHOICES
 from pricegenerator.scenarios import PhaseSpec, RegularClockSpec, ScenarioSpec
 from pricegenerator.scenarios.plan import CompileScenario, ScenarioPlan
+from pricegenerator.workbench.fit import DescribeWaveFit
 from pricegenerator.workbench.png import ProbeImageWidget, RasterizePreview
 from pricegenerator.workbench.session import (
     LONG_RUN, Cancelled, DrawCandles, Export, LoadPreset, MakePreview, PrepareExport, RunExport, SavePreset,
@@ -743,6 +745,48 @@ class WaveForm(ModalScreen[str | None]):
             self.dismiss(status)
 
 
+class WaveFitReport(ModalScreen[None]):
+    """Show complete configuration and fit evidence in a keyboard-scrollable view."""
+
+    BINDINGS = [Binding("escape", "dismiss", "Close", priority=True)]
+    DEFAULT_CSS = """
+    WaveFitReport { align: center middle; background: #101044 75%; }
+    WaveFitReport #fit-report-dialog { width: 96; max-width: 100%; height: 90%; padding: 1 2;
+                                       border: solid #00f6ff; background: #1c1c1c; }
+    WaveFitReport #fit-report-scroll { height: 1fr; }
+    WaveFitReport #fit-details { height: auto; }
+    """
+
+    def __init__(self, report: str) -> None:
+        """Capture the report for the displayed immutable snapshot."""
+
+        super().__init__()
+        self._report = report
+
+    def compose(self) -> ComposeResult:
+        """Provide a scroll area with visible keyboard instructions."""
+
+        with Vertical(id="fit-report-dialog"):
+            yield Static("Wave fit and configuration", markup=False)
+            yield VerticalScroll(Static(self._report, id="fit-details", markup=False), id="fit-report-scroll")
+            yield Static("↑/↓ or PgUp/PgDn Scroll   Esc Close", markup=False)
+
+    def on_mount(self) -> None:
+        """Focus the evidence so it is immediately scrollable."""
+
+        self.query_one("#fit-report-scroll", VerticalScroll).focus()
+
+
+def _FitReference(reference: Path, *, mode: str, seed: int) -> tuple[ScenarioSpec, dict]:
+    """Run the shared local fitter and detach evidence on the worker thread."""
+
+    from pricegenerator.scenarios.fit import FitScenario
+
+    result = FitScenario(reference, mode=mode, seed=seed)
+
+    return result.spec, result.Diagnostics()
+
+
 class WaveLayoutTrial(App[None]):
     """Edit one wave scenario with the same controls in both trial layouts."""
 
@@ -755,6 +799,8 @@ class WaveLayoutTrial(App[None]):
         Binding("f5", "save_preset", "Save preset"),
         Binding("f6", "open_preset", "Open preset"),
         Binding("f7", "change_layout", "Switch layout"),
+        Binding("f8", "fit_reference", "Fit reference"),
+        Binding("f9", "show_fit", "Fit details"),
         Binding("a", "add_phase", "Add", show=False),
         Binding("d", "duplicate_phase", "Duplicate", show=False),
         Binding("p", "paste_phases", "Paste", show=False),
@@ -817,6 +863,9 @@ class WaveLayoutTrial(App[None]):
         self._cancelled = Event()
         self._export_run = 0
         self._quit_requested = False
+        self._fit_worker: Worker | None = None
+        self._fit_request: tuple[int, Path] | None = None
+        self._ignore_fit = False
 
     def compose(self) -> ComposeResult:
         """Mount the same phase list, detail and preview widgets in both layouts."""
@@ -836,7 +885,7 @@ class WaveLayoutTrial(App[None]):
 
         yield Horizontal(Label("Output prefix"), Input("waves", id="trial-output", compact=True), id="trial-output-row")
         yield Static("Ready", id="trial-status", markup=False)
-        yield Static(" Enter Edit  A Add  F1 Keys  F2 Preview  F3 CSV  F4 HTML  F7 Layout", id="trial-keys", markup=False)
+        yield Static(" F1 Keys  F2 Preview  F3 CSV  F4 HTML  F7 Layout  F8 Fit  F9 Details", id="trial-keys", markup=False)
 
     def on_mount(self) -> None:
         """Focus the list before showing the first measured preview."""
@@ -919,6 +968,7 @@ class WaveLayoutTrial(App[None]):
     def _PhaseForm(self, *, add: bool) -> None:
         """Open a form whose edits preserve the selected phase's hidden controls."""
 
+        self._DiscardFitBeforeEdit()
         self._RememberFocus()
         snapshot = self._draft.Snapshot()
         phase = snapshot.spec.phases[snapshot.selected]
@@ -970,6 +1020,7 @@ class WaveLayoutTrial(App[None]):
     def action_paste_phases(self) -> None:
         """Validate the entire shorthand string before replacing any phase."""
 
+        self._DiscardFitBeforeEdit()
         self._RememberFocus()
 
         def Apply(source: str) -> str:
@@ -983,13 +1034,17 @@ class WaveLayoutTrial(App[None]):
     def _PresetForm(self, *, save: bool) -> None:
         """Use the existing exclusive preset publisher and strict JSON reader."""
 
+        if not save:
+            self._DiscardFitBeforeEdit()
+
         self._RememberFocus()
+        snapshot = self._draft.Snapshot()
 
         def Apply(filename: str) -> str:
             """Save or reopen all scenario settings, including hidden parameters."""
 
             if save:
-                path = SavePreset(self._draft.Snapshot().spec, filename)
+                path = SavePreset(snapshot.spec, filename)
                 message = f"Saved preset {path.name}"
 
             else:
@@ -1013,6 +1068,63 @@ class WaveLayoutTrial(App[None]):
 
         self._PresetForm(save=False)
 
+    def _DiscardFitBeforeEdit(self) -> None:
+        """Avoid replacing a draft while its next edit is still in a dialog."""
+
+        if self._fit_worker is not None and not self._ignore_fit:
+            self._ignore_fit = True
+            self._SetWaveStatus("Fit discarded · editing draft")
+
+    def action_fit_reference(self) -> None:
+        """Choose a local reference and explicit fit mode and generation seed."""
+
+        if self._fit_worker is not None:
+            self._SetWaveStatus("Waiting for the previous fit to finish" if self._ignore_fit else "Fitting reference… · Esc cancels")
+
+            return
+
+        self._RememberFocus()
+        fit = self._draft.Snapshot().fit
+        request = None
+
+        def Validate(filename: str, mode: str, seed: str) -> str:
+            """Validate the request before leaving the local reference dialog."""
+
+            nonlocal request
+            mode = mode.strip()
+
+            if not filename.strip():
+                raise ValueError("Enter a local reference CSV path")
+
+            if mode not in {"statistical", "shape"}:
+                raise ValueError("Choose statistical or shape fitting")
+
+            request = (Path(filename).expanduser(), mode, int(seed))
+
+            return "Fitting reference…"
+
+        def Start(message: str | None) -> None:
+            """Run the fit after the dialog closes and before any result is applied."""
+
+            if message is None or request is None:
+                return
+
+            reference, mode, seed = request
+            self._fit_request = (self._draft.Revision(), reference)
+            self._ignore_fit = False
+            self._SetWaveStatus(message)
+            self._fit_worker = self.run_worker(partial(_FitReference, reference, mode=mode, seed=seed), thread=True, exit_on_error=False)
+
+        inputs = (("fit-reference", "Local OHLCV CSV path", fit.reference if fit is not None else ""),
+                  ("fit-mode", "Fit mode (statistical or shape)", "statistical"),
+                  ("fit-seed", "Generation seed", "0"))
+        self.push_screen(WaveForm("Fit a wave scenario from reference data", inputs, Validate), Start)
+
+    def action_show_fit(self) -> None:
+        """Open the complete current configuration with its original evidence."""
+
+        self.push_screen(WaveFitReport(DescribeWaveFit(self._draft.Snapshot())))
+
     def action_help(self) -> None:
         """Show compact keyboard instructions for either layout."""
 
@@ -1021,7 +1133,8 @@ class WaveLayoutTrial(App[None]):
             "Shift+↑/↓ Move · Delete Remove · P Paste · Ctrl+Z Undo\n"
             "Tab Focus phases, preview or output prefix · F2 Preview\n"
             "F3 CSV + replay manifest · F4 HTML · Esc Cancel\n"
-            "F5 Save preset · F6 Open preset · F7 Switch layout"
+            "F5 Save preset · F6 Open preset · F7 Switch layout\n"
+            "F8 Fit from a local CSV · F9 Fit details and full configuration"
         ))
 
     def action_change_layout(self) -> None:
@@ -1130,8 +1243,8 @@ class WaveLayoutTrial(App[None]):
         if self._export_worker is not None and event.run == self._export_run and not self._cancelled.is_set():
             self._SetWaveStatus(f"Exporting {event.completed:,}/{event.total:,} bars")
 
-    def on_worker_state_changed(self, event: Worker.StateChanged) -> None:
-        """Apply current preview results and report completed staged exports."""
+    async def on_worker_state_changed(self, event: Worker.StateChanged) -> None:
+        """Apply current fit and preview results and report staged exports."""
 
         if event.state not in (WorkerState.SUCCESS, WorkerState.ERROR, WorkerState.CANCELLED):
             return
@@ -1174,6 +1287,35 @@ class WaveLayoutTrial(App[None]):
             if self._quit_requested:
                 self.exit()
 
+        elif worker is self._fit_worker:
+            revision, reference = self._fit_request
+            self._fit_worker = None
+            self._fit_request = None
+
+            if self._ignore_fit:
+                return
+
+            if revision != self._draft.Revision():
+                self._SetWaveStatus("Fit discarded · draft changed")
+
+                return
+
+            if event.state != WorkerState.SUCCESS:
+                self._SetWaveStatus(f"Fit failed: {worker.error}")
+
+                return
+
+            spec, diagnostics = worker.result
+
+            try:
+                self._draft.ApplyFit(spec, diagnostics, reference=str(reference))
+
+            except (TypeError, ValueError) as error:
+                self._SetWaveStatus(f"Fit blocked: {error}")
+
+            else:
+                await self._SyncDraft("Fit applied · F9 details · F2 preview")
+
     def action_cancel_or_quit(self) -> None:
         """Cancel an active or pending export before treating Esc as quit."""
 
@@ -1185,11 +1327,17 @@ class WaveLayoutTrial(App[None]):
             self._pending_confirmation = None
             self._SetWaveStatus("Long run cancelled")
 
+        elif self._fit_worker is not None:
+            self._ignore_fit = True
+            self._SetWaveStatus("Fit cancelled")
+
         else:
             self.exit()
 
     def action_request_quit(self) -> None:
         """Wait for a running export to clean up its staging files before quitting."""
+
+        self._ignore_fit = True
 
         if self._export_worker is None:
             self.exit()
@@ -1234,8 +1382,18 @@ class WaveLayoutTrial(App[None]):
         value = phase.target_fraction if target_mode else phase.drift_log_return_per_bar
         return_text = f"{value:+.2%}" if value else "0.00%"
         detail = f"{phase.bars} bars · {return_text} {'target' if target_mode else 'log/bar'}"
-        source = "Origin: planned input"
-        fit = "Fit: —  Warnings: —"
+        if snapshot.fit is None:
+            source = "Origin: planned input"
+            fit = "Fit: —  Warnings: —"
+
+        elif snapshot.fitted_phases[selected] is None:
+            source = "Origin · manual phase"
+            fit = "F9 configuration"
+
+        else:
+            original = snapshot.fit.spec.phases[snapshot.fitted_phases[selected]]
+            source = "Origin · fit + manual" if phase != original else "Origin · fitted"
+            fit = f"{original.bars} fit observations · F9"
         separator = "\n" if self._layout == "split" else "  "
         self.query_one("#trial-details", Static).update(f"{detail}{separator}{source}{separator}{fit}")
 

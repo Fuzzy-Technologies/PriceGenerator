@@ -2,8 +2,24 @@
 
 from bisect import bisect_right
 from dataclasses import dataclass, replace
+import json
 
 from pricegenerator.scenarios import PhaseSpec, ScenarioSpec
+
+
+@dataclass(frozen=True, slots=True)
+class WaveFitEvidence:
+    """Keep the original fitted scenario and detached read-only provenance."""
+
+    spec: ScenarioSpec
+    reference: str
+    mode: str
+    _diagnostics: str
+
+    def Diagnostics(self) -> dict:
+        """Read a detached copy without exposing mutable draft state."""
+
+        return json.loads(self._diagnostics)
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,6 +29,8 @@ class WaveSnapshot:
     spec: ScenarioSpec
     selected: int
     focus: str
+    fit: WaveFitEvidence | None = None
+    fitted_phases: tuple[int | None, ...] = ()
 
 
 class WaveDraft:
@@ -51,14 +69,17 @@ class WaveDraft:
 
         self._snapshot = replace(self._snapshot, focus=focus)
 
-    def _Commit(self, spec: ScenarioSpec, selected: int) -> bool:
+    def _Commit(self, spec: ScenarioSpec, selected: int, *, fit: WaveFitEvidence | None = None,
+                fitted_phases: tuple[int | None, ...] = ()) -> bool:
         """Publish a specification only after the caller has validated the full edit."""
 
-        if spec == self._snapshot.spec and selected == self._snapshot.selected:
+        snapshot = WaveSnapshot(spec, selected, self._snapshot.focus, fit, fitted_phases)
+
+        if snapshot == self._snapshot:
             return False
 
         self._undo.append(self._snapshot)
-        self._snapshot = WaveSnapshot(spec, selected, self._snapshot.focus)
+        self._snapshot = snapshot
         self._revision += 1
 
         return True
@@ -94,8 +115,14 @@ class WaveDraft:
             events.append(replace(event, start_bar=position[0] + relative_start))
 
         updated = replace(spec, phases=tuple(phase for _, phase in rows), horizon=None, events=tuple(events))
+        fit = self._snapshot.fit
+        fitted_phases = ()
 
-        return self._Commit(updated, selected)
+        if fit is not None:
+            fitted_phases = tuple(self._snapshot.fitted_phases[original] if original is not None else None
+                                  for original, _ in rows)
+
+        return self._Commit(updated, selected, fit=fit, fitted_phases=fitted_phases)
 
     def Add(self, phase: PhaseSpec) -> bool:
         """Insert a new phase immediately after the selected phase."""
@@ -176,6 +203,40 @@ class WaveDraft:
             raise TypeError("Wave preset must contain a ScenarioSpec")
 
         return self._Commit(spec, min(self._snapshot.selected, len(spec.phases) - 1))
+
+    def ApplyFit(self, spec: ScenarioSpec, diagnostics: dict, *, reference: str) -> bool:
+        """Apply the complete fit and all original phase evidence as one undoable edit."""
+
+        if type(spec) is not ScenarioSpec:
+            raise TypeError("Wave editor fitting requires an editable ScenarioSpec")
+
+        if not isinstance(diagnostics, dict) or diagnostics.get("kind") != "scenario_fit" or (
+            type(diagnostics.get("version")) is not int or diagnostics["version"] != 1
+        ):
+            raise ValueError("Unsupported wave fit diagnostics")
+
+        mode = diagnostics.get("mode")
+        shape = diagnostics.get("shape")
+        statistics = diagnostics.get("statistics")
+
+        if mode not in ("statistical", "shape") or not isinstance(shape, dict) or not isinstance(shape.get("phases"), list):
+            raise ValueError("Wave fit diagnostics require shape evidence for an editable fit")
+
+        if mode == "statistical" and (not isinstance(statistics, dict) or not isinstance(statistics.get("phases"), list)):
+            raise ValueError("Statistical wave fit diagnostics require phase estimates")
+
+        if mode == "shape" and statistics is not None:
+            raise ValueError("Shape fit diagnostics cannot include statistical estimates")
+
+        count = len(spec.phases)
+
+        if len(shape["phases"]) != count or (mode == "statistical" and len(statistics["phases"]) != count):
+            raise ValueError("Fit evidence does not match the scenario phase count")
+
+        recorded = json.dumps(diagnostics, allow_nan=False, sort_keys=True)
+        evidence = WaveFitEvidence(spec, reference, mode, recorded)
+
+        return self._Commit(spec, min(self._snapshot.selected, count - 1), fit=evidence, fitted_phases=tuple(range(count)))
 
     def Undo(self) -> bool:
         """Restore the prior scenario, selection and focus as a new revision."""
