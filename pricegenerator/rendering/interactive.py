@@ -99,7 +99,7 @@ def _FuzzyPane(spec: ChartSpec) -> tuple[str, str, str]:
     from pricegenerator.fuzzy_diagnostics import (
         DEFAULT_OBSERVATION_WINDOW, DEFAULT_REFERENCE_WINDOW, _PressureValues, _StressValues,
     )
-    from pricegenerator.rendering.unusual_volume import VOLUME_ACTION, VOLUME_HINT, VolumeRows
+    from pricegenerator.rendering._unusual_volume import VOLUME_ACTION, VOLUME_HINT, VolumeRows
 
     try:
         stress = _StressValues(
