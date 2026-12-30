@@ -14,6 +14,7 @@ PROFILE_MODULES = {
     "export": ("resvg_py", "PIL"),
     "terminal": ("textual",),
     "terminal-png": ("resvg_py", "PIL", "textual", "textual_image"),
+    "posix-pty": ("resvg_py", "PIL", "textual", "textual_image", "pty", "termios", "fcntl"),
     "fuzzy": ("fuzzyroutines",),
 }
 PROFILES = {
@@ -21,6 +22,7 @@ PROFILES = {
     "export": {"base", "export"},
     "terminal": {"base", "terminal"},
     "terminal-png": {"base", "export", "terminal", "terminal-png"},
+    "posix-pty": {"posix-pty"},
     "fuzzy": {"base", "fuzzy"},
     "workbench": {"base", "export", "terminal", "terminal-png", "fuzzy"},
     # Native ConPTY is an explicit installed Windows check, never auto-selected.

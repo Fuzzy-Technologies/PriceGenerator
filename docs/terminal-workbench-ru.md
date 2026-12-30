@@ -36,6 +36,8 @@ python -m pricegenerator.workbench
 
 [PriceGenerator 2.3 в картинках](site/content/ru/preview-2-3.md)
 
+[Проверка локального PTY и удалённого SSH](workbench-ssh-ru.md).
+
 ## Как повторить проверки
 
 Замените `[terminal]` на `[terminal,test]` в команде установки выше. Запускайте тесты вне каталога с исходниками, чтобы проверить установленный пакет.

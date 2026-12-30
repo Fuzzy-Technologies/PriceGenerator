@@ -191,6 +191,9 @@ jobs:
           python -m pip check
           python -I -c "import resvg_py, textual_image.widget"
           python -I -m pytest -q --import-mode=importlib --acceptance-profile=terminal-png tests/test_workbench.py -k PNG
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python -I -m pytest -q --import-mode=importlib --acceptance --acceptance-profile=posix-pty
+          fi
       - name: Drive the installed app through Windows ConPTY
         if: runner.os == 'Windows'
         env:

@@ -36,6 +36,8 @@ The optional display adapter uses `textual-image` 0.14.4 (LGPL-3.0-or-later). It
 
 [PriceGenerator 2.3 in pictures](site/content/en/preview-2-3.md)
 
+[Offline PTY and remote SSH acceptance](workbench-ssh.md).
+
 ## Reproduce the checks
 
 Use `[terminal,test]` in place of `[terminal]` in the install command above. Run the tests from outside the checkout so the installed package is used.
