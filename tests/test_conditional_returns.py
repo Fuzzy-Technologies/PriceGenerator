@@ -119,3 +119,13 @@ def test_ChangedReferenceAndRecordedPathCannotBeReplayed(tmp_path):
 
     with pytest.raises(ValueError, match="calendar, streams or returns"):
         ReplayConditional(tampered, source, protocol)
+
+
+@pytest.mark.parametrize("factor", [2.0, 3.0, .5, .25])
+def test_GeometricPricesCannotSupplyCorrelation(tmp_path, factor):
+    """A fixed nonzero log return still has zero variance for every aligned pair."""
+
+    reference = _Reference(tmp_path / "geometric.csv", [factor ** index for index in range(32)])
+
+    with pytest.raises(ValueError, match="zero variance"):
+        EvaluateConditional(reference, FiveYearDailyProtocol())

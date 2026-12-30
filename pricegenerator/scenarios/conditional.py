@@ -78,7 +78,16 @@ def _Returns(closing: np.ndarray) -> np.ndarray:
     before, after = closing[:-1], closing[1:]
     difference = after - before
     nearby = np.abs(difference) <= before / 2
-    result = np.log(after) - np.log(before)
+    # Equal growth factors must yield identical returns at every price
+    # level. Subtract logarithms only outside the normal ratio range.
+    with np.errstate(over="ignore", under="ignore"):
+        ratio = after / before
+
+    extreme = ~np.isfinite(ratio) | (ratio < np.finfo(float).tiny)
+    result = np.empty_like(difference, dtype=float)
+    ordinary = ~(nearby | extreme)
+    result[ordinary] = np.log(ratio[ordinary])
+    result[extreme] = np.log(after[extreme]) - np.log(before[extreme])
     result[nearby] = np.log1p(difference[nearby] / before[nearby])
 
     return result
@@ -140,7 +149,7 @@ def EvaluateConditional(
     reference_summary = _Marginals(aligned, protocol)
     center, scale = reference_summary.mean, reference_summary.population_stddev
 
-    if scale == 0:
+    if scale == 0 or np.all(aligned == aligned[0]):
         raise ValueError("aligned reference returns have zero variance")
 
     standardized = (aligned - center) / scale
