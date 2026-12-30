@@ -121,6 +121,8 @@ print(pair.drawdown_difference)
 
 Reserve later data before choosing boundaries or controls. Freeze the evaluation seeds and tolerances, then score the later bars once against simple baselines. In a daily AFLT example fitted on 1,010 sessions in 2016–2019 the descriptive log-price RMSE was 0.0199 versus 0.0301 for equal windows. On the separate 250 sessions of 2020, continuing the final regime passed 7 of 22 measures, failed 14 and left one unevaluated. An independent resampling baseline passed 9. Tail and drawdown checks failed. Treat the fitted file as an editable test scenario. The training fit cannot establish predictive skill or market equivalence.
 
+For an inline candle and volume image, install the same build with `terminal-png` and run `python -m pricegenerator.workbench --wave-layout auto --preview png` in a Sixel terminal. If the probe fails or `NO_COLOR=1` is set, the editor uses text. The image uses millisecond display ticks. CSV and replay retain the original timestamps.
+
 ## Choose a first experiment
 
 - **Test a CSV importer.** Generate 240 candles with a fixed seed, save the manifest and replay the same file after a code change.
