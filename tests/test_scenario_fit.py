@@ -151,3 +151,23 @@ def test_MissingVolumeIsNotReportedAsAnObservation(history):
         controls = [control for control in phase["controls"] if control["name"].startswith("volume_")]
 
         assert controls and all(item["source"] == "fixed" and item["reason"] for item in controls)
+
+
+def test_ImpossibleScriptedWickCannotProduceABrokenPreset(history, tmp_path):
+    """Reject finite observations whose deterministic upper wick would overflow."""
+
+    import sys
+
+    rows = history.read_text().splitlines()
+    maximum = sys.float_info.max
+    extreme = [line.split(",")[0] + f",{maximum},{maximum},{maximum},{maximum},1" for line in rows[1:13]]
+    history.write_text("\n".join([rows[0], *extreme]) + "\n")
+    output = tmp_path / "invalid.json"
+
+    with pytest.raises(ValueError, match="price or wick"):
+        FitScenario(history, mode="shape")
+
+    with pytest.raises(SystemExit) as failure:
+        Main(["fit", "--mode", "shape", "--reference", str(history), "--output", str(output)])
+
+    assert failure.value.code == 2 and not output.exists()

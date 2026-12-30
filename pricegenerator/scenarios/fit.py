@@ -1,5 +1,6 @@
 """Fit editable scenarios from local training data, keeping evidence separate."""
 
+from collections import deque
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -12,6 +13,7 @@ from pricegenerator.scenarios.blocks import BindSessionBlocks, SessionBlockPlan
 from pricegenerator.scenarios.history import ReadReference, ReferenceHistory
 from pricegenerator.scenarios.phase_estimates import FitPhaseStatistics, PhaseFitOptions
 from pricegenerator.scenarios.shape import DetectPhases, RefitPhases, ShapeOptions
+from pricegenerator.scenarios.targets import TargetRows
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +78,12 @@ def FitScenario(
 
         spec = ScenarioSpec(phases, initial_price=shape.initial_price, clock=history.clock, seed=seed,
                             instrument_id=history.description.instrument if mode == "statistical" else None)
-        CompileScenario(spec)
+        plan = CompileScenario(spec)
+
+        if mode == "shape":
+            # A finite target can still overflow its scripted wick or lose a
+            # subnormal move. Check the actual recurrence without retaining bars.
+            deque(TargetRows(plan), maxlen=0)
 
     diagnostics = {
         "kind": "scenario_fit", "version": 1, "mode": mode, "generation_seed": seed,
