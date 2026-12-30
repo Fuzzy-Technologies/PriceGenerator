@@ -833,8 +833,8 @@ def test_WaveKeyboardRecoveryAndReflow(tmp_path, monkeypatch):
 
                 return "\n".join(strip.text for strip in app.screen._compositor.render_strips(app.size))
 
-            await _WaitFor(pilot, lambda: "48 of 300 calculated" in Screen())
-            assert "Wave editor · Compact" in Screen() and "F8 Fit" in Screen()
+            await _WaitFor(pilot, lambda: "Wave editor · Compact" in Screen() and "48 of 300 calculated" in Screen())
+            assert "F8 Fit" in Screen()
             await pilot.press("down", "f1")
             await pilot.press("escape")
             assert app.focused.id == "trial-phase-list"

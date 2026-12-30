@@ -891,6 +891,7 @@ class WaveLayoutTrial(App[None]):
         """Focus the list before showing the first measured preview."""
 
         self.query_one("#trial-phase-list", ListView).focus()
+        self._ApplyLayout()
         self.action_preview()
 
     def on_resize(self, _event: events.Resize) -> None:
