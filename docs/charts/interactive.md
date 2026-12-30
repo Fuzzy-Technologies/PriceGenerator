@@ -54,6 +54,31 @@ outputs, optional dependencies and explicit analysis, see the
 The full-series close guides are off by default. They and confirmed Zig-Zag
 pivots use later observations and are intended for retrospective inspection.
 
+### Price scale
+
+**Price scale** defaults to **Auto**. **Linear** keeps price distances
+proportional. **Compressed** keeps a linear middle and uses logarithmic
+compression beyond both edges. A caption above the price pane identifies the
+active mode on screen and in the exported PNG. A manual selection persists
+through zoom, pan, theme and indicator changes, and **Reset view**.
+
+For at least 20 visible candles, Auto compares the full low–high range with
+the band from the 10th percentile of candle lows to the 90th percentile of
+candle highs. It compresses the tails at a ratio of 8 or greater and returns
+to linear below 4. Three consecutive candle bodies entirely on the same side,
+more than two band widths beyond its edge, keep the scale linear. This
+preserves proportional distances during a large sustained move. A smaller
+window uses linear scaling in Auto. Flat bands use a small positive width.
+
+Normalize the central band to positions 0 and 1. In either tail, a distance
+`d` from the closest edge becomes `0.25 × log1p(4 × d / band_width)` past
+that edge. The formula joins the centre continuously, with the same slope
+at the join. The axis and crosshair apply the inverse, and right at an
+observed extreme return the original endpoint value. Price and overlay
+tooltips use the original units at display precision. This handles zero and
+negative prices, and a strictly positive price near zero keeps a finite
+coordinate and its original hover value.
+
 ### Volume scale
 
 **Volume scale** defaults to **Auto**. Choose **Linear** for proportional bar
@@ -101,12 +126,11 @@ Small nonzero values use scientific notation when decimal precision would
 otherwise turn them into zero. This does not add precision beyond the
 validated IEEE-754 input values.
 
-When extreme normalization is needed, mixed nonzero price/overlay magnitudes
-spanning more than 12 orders are rejected explicitly, including hidden
-overlays. Such a snapshot can otherwise silently collapse the visible price
-panel under the backend's tick precision. The error asks the caller to rescale
-values or remove extreme outlier series; it is a renderer capability limit,
-not a rejection of the shared `ChartSpec` by the static renderer.
+When extreme normalization is needed, the renderer rejects a mixed numeric
+range spanning more than 12 orders if overlays extend the candle magnitudes.
+Hidden overlays also count toward this check. Rescale their values or remove
+the extreme overlay to render the chart. The static renderer accepts the
+same validated `ChartSpec` independently of this interactive limit.
 
 ## Theme, branding, and safety
 

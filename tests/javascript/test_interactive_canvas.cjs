@@ -6,6 +6,7 @@ const {readFileSync} = require("node:fs");
 const path = require("node:path");
 const {CreateHarness} = require("../../tools/chart_runtime/canvas_environment.cjs");
 const adapter = require("../../pricegenerator/rendering/assets/interactive.js");
+const {PriceScaleFixture} = require("./price_scale_fixture.cjs");
 const brandRoot = path.resolve(__dirname, "../../pricegenerator/rendering/assets/branding");
 const branding = {wordmark: "data:image/png;base64," + readFileSync(path.join(brandRoot,
     "FuzzyTechnologies-Logo-registered.png")).toString("base64"), emblem: "data:image/png;base64," +
@@ -222,6 +223,39 @@ test("volume spikes remain present while ordinary bars and the scale label rende
         assert.ok(Math.abs(bars().getItemLayout(12).height) > 20, "Ordinary bars stay visible without the spike");
         controller.Reset();
         assert.equal(controller.volumeMode, "logarithmic");
+    } finally {
+        controller.Dispose();
+    }
+});
+
+test("PNG retains an ordinary price band beside an extreme body and names the compressed axis", async () => {
+    const harness = CreateHarness();
+    const spec = PriceScaleFixture("body");
+    const controller = await adapter.Mount(harness.Canvas(spec.width, spec.height), spec, theme, branding,
+        null, {textContent: ""}, harness.runtime, harness.environment);
+    try {
+        const chart = controller.chart;
+        const options = chart.getOption();
+        assert.equal(controller.priceMode, "compressed");
+        const compressed = await harness.DecodePNG(controller.ExportPNG());
+        const caption = options.graphic[0].elements.find(({id}) => id === "price-scale-label");
+        assert.equal(caption.style.text, "Price (compressed tails)");
+
+        controller.SetPriceScale("linear");
+        const linear = await harness.DecodePNG(controller.ExportPNG());
+        const price = options.grid[0];
+        const volume = options.grid[1];
+        assert.ok(Differences(compressed, linear, {x: price.left, y: price.top, width: 900, height: price.height}) > 3000,
+            "Ordinary compressed candles must add visible price pixels");
+        assert.equal(Differences(compressed, linear, {x: volume.left, y: volume.top, width: 900, height: volume.height}), 0,
+            "Price scaling must preserve the exported volume pane");
+
+        controller.SetPriceScale("compressed");
+        chart.setOption({graphic: [{id: "price-scale-label", $action: "remove"}]});
+        const withoutCaption = await harness.DecodePNG(controller.ExportPNG());
+        const {x, y} = caption.style;
+        assert.ok(Differences(compressed, withoutCaption, {x, y, width: 140, height: 14}) > 50,
+            "The price scale label must be visible in the exported PNG");
     } finally {
         controller.Dispose();
     }

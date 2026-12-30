@@ -22,7 +22,8 @@ def _RuntimeAssets() -> tuple[str, str, str]:
 
     asset_root = files("pricegenerator.rendering").joinpath("assets")
     runtime = asset_root.joinpath("echarts", "echarts-financial.min.js").read_text(encoding="utf-8")
-    adapter = asset_root.joinpath("interactive.js").read_text(encoding="utf-8")
+    adapter = "\n".join(asset_root.joinpath(name).read_text(encoding="utf-8")
+                        for name in ("price_scale.js", "interactive.js"))
     notices = "\n\n".join(asset_root.joinpath("echarts", name).read_text(encoding="utf-8") for name in _NOTICE_FILES)
 
     if "</script" in runtime.lower() or "</script" in adapter.lower():
@@ -40,24 +41,32 @@ def _JSON(value: object) -> str:
 
 
 def _CheckPriceScale(spec: ChartSpec) -> None:
-    """Reject mixed extreme scales which ECharts cannot display faithfully."""
+    """Reject mixed extreme scales introduced outside the candles by overlays."""
 
     maximum = 0.0
     minimum = math.inf
     values = (value for candle in spec.candles for value in (candle.open, candle.high, candle.low, candle.close))
     overlays = (value for series in spec.series for value in series.values if value is not None)
 
-    for collection in (values, overlays):
-        for value in collection:
-            magnitude = abs(value)
-            maximum = max(maximum, magnitude)
+    for value in values:
+        magnitude = abs(value)
+        maximum = max(maximum, magnitude)
 
-            if magnitude > 0:
-                minimum = min(minimum, magnitude)
+        if magnitude > 0:
+            minimum = min(minimum, magnitude)
+
+    candle_maximum, candle_minimum = maximum, minimum
+
+    for value in overlays:
+        magnitude = abs(value)
+        maximum = max(maximum, magnitude)
+
+        if magnitude > 0:
+            minimum = min(minimum, magnitude)
 
     needs_scaling = maximum > 1e100 or 0 < maximum < 1e-100
 
-    if needs_scaling and minimum / maximum < 1e-12:
+    if needs_scaling and minimum / maximum < 1e-12 and (maximum > candle_maximum or minimum < candle_minimum):
         raise ValueError("Interactive charts cannot preserve this mixed numeric range; rescale prices/overlays or remove extreme outlier series")
 
 
@@ -222,6 +231,13 @@ summary {{width:fit-content;max-width:100%;cursor:pointer;font-size:.86rem;font-
 <button type="button" data-action="full" title="Show all candles in this series.">Full range</button>
 <button type="button" data-action="export" title="Save the current chart view as an image.">Export PNG</button>
 <button type="button" data-action="theme" title="Switch the chart and controls between dark and light.">{theme_label}</button>
+<label class="scale-control">Price scale
+<select data-price-scale aria-controls="chart">
+<option value="auto" selected>Auto</option>
+<option value="linear">Linear</option>
+<option value="compressed">Compressed</option>
+</select>
+</label>
 <label class="scale-control">Volume scale
 <select data-volume-scale aria-controls="chart">
 <option value="auto" selected>Auto</option>

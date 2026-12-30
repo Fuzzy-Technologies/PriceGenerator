@@ -2,7 +2,10 @@
 (function (root) {
     "use strict";
 
+    const priceScale = typeof module !== "undefined" && module.exports ? require("./price_scale.js") : root.PriceGeneratorPriceScale;
     const PRICE = "__pg_price";
+    const PRICE_AXIS = "price-axis";
+    const PRICE_LABELS = {linear: "Linear", compressed: "Compressed"};
     const VOLUME = "__pg_volume";
     const VOLUME_AXIS = "volume-axis";
     const VOLUME_LABELS = {linear: "Linear", logarithmic: "Logarithmic"};
@@ -56,18 +59,12 @@
         if (!Number.isFinite(interval)) interval = 3600000;
         const firstVisible = timestamps.length > 5000 ? timestamps.length - 1000 : 0;
         const last = timestamps[timestamps.length - 1];
-        return {timestamps, interval, volumeScales: VolumeScales(spec.candles), initialWindow: {
+        return {timestamps, interval, linearPrice: LinearPriceProjection(spec), volumeScales: VolumeScales(spec.candles), initialWindow: {
             startValue: timestamps[firstVisible] - interval / 2, endValue: last + interval / 2}};
     }
 
     function AutomaticVolumeMode(candles, timestamps, {startValue, endValue}, previous) {
-        let first = 0;
-        let last = timestamps.length;
-        while (first < last) {
-            const middle = Math.floor((first + last) / 2);
-            if (timestamps[middle] < startValue) first = middle + 1;
-            else last = middle;
-        }
+        const first = priceScale.FirstVisible(timestamps, startValue);
         let positive = 0;
         let maximum = 0;
         let end = first;
@@ -127,6 +124,70 @@
             itemStyle: {color: candle.close >= candle.open ? theme.up : theme.down, opacity: 0.62}}));
     }
 
+    function LinearPriceProjection(spec) {
+        let magnitude = 0;
+        let minimum = Infinity;
+        const measure = (value) => {
+            if (value === null || value === 0) return;
+            magnitude = Math.max(magnitude, Math.abs(value));
+            minimum = Math.min(minimum, Math.abs(value));
+        };
+        spec.candles.forEach(({open, close, high, low}) => [open, close, high, low].forEach(measure));
+        const candleMagnitude = magnitude;
+        const candleMinimum = minimum;
+        spec.series.forEach((overlay) => overlay.values.forEach(measure));
+        const unit = magnitude > 1e100 || (magnitude > 0 && magnitude < 1e-100) ? magnitude : 1;
+        if (unit !== 1 && minimum / magnitude < 1e-12 && (magnitude > candleMagnitude || minimum < candleMinimum)) {
+            throw new RangeError("Interactive charts cannot preserve this mixed numeric range; rescale prices/overlays or remove extreme outlier series");
+        }
+        return {project: (value) => value / unit, unproject: (value) => value * unit, unit};
+    }
+
+    function PriceProjection(spec, domain, range, preference, current) {
+        const band = priceScale.ChoosePriceBand(spec.candles, domain.timestamps, range, preference, current?.unit === undefined && Boolean(current));
+        if (!band) return domain.linearPrice;
+        if (current?.lower === band.lower && current?.upper === band.upper &&
+            current?.minimum === band.minimum && current?.maximum === band.maximum) return current;
+        return priceScale.CompressedProjection(band);
+    }
+
+    function PriceAxis(spec, theme, scale) {
+        const compressed = scale.unit === undefined;
+        const format = (position) => {
+            const value = scale.unproject(position);
+            const precision = spec.price_precision;
+            if (!Number.isFinite(value)) return compressed ? NumberText(Math.sign(value) * Number.MAX_VALUE, precision) :
+                ScaledText(position, scale.unit, precision);
+            return Math.abs(value) >= 1e7 ? value.toExponential(Math.min(precision, 6)) : NumberText(value, precision);
+        };
+        return {id: PRICE_AXIS, type: "value", gridIndex: 0, scale: true,
+            min: compressed ? ({min, max}) => Number.isFinite(min) ? min === max ? min - 0.1 : min : null : null,
+            max: compressed ? ({min, max}) => Number.isFinite(max) ? min === max ? max + 0.1 : max : null : null,
+            axisLabel: {color: theme.muted, formatter: format, hideOverlap: true},
+            splitLine: {lineStyle: {color: theme.grid}}, axisPointer: {label: {formatter: ({value}) => format(value)}}};
+    }
+
+    function PriceCandles(candles, timestamps, project) {
+        return candles.map((candle, index) => [timestamps[index], project(candle.open), project(candle.close),
+            project(candle.low), project(candle.high)]);
+    }
+
+    function PriceOverlay(overlay, timestamps, project) {
+        return overlay.values.map((value, index) => [timestamps[index], value === null ? null : project(value)]);
+    }
+
+    function PriceMarkers(spec, timestamps, project, theme) {
+        return spec.markers.map((marker) => {
+            const candle = spec.candles[marker.candle_index];
+            const price = marker.position === "above" ? candle.high : marker.position === "below" ?
+                candle.low : candle.high / 2 + candle.low / 2;
+            return {value: [timestamps[marker.candle_index], project(price)], itemStyle: {color: marker.color || theme.warning},
+                label: {show: true, formatter: () => marker.text,
+                    position: marker.position === "below" ? "bottom" : marker.position === "center" ? "inside" : "top",
+                    color: marker.color || theme.warning, fontSize: 11, distance: 5, width: 180, overflow: "truncate"}};
+        });
+    }
+
     function Layout(width, height, stress) {
         const left = width < 640 ? (stress ? 72 : 62) : 82;
         const right = 28;
@@ -164,7 +225,13 @@
                 fill: theme.muted, text: "Volume (" + VOLUME_LABELS[mode].toLowerCase() + ")"}};
     }
 
-    function ResponsiveOptions(spec, theme, branding, width, height, volumeMode) {
+    function PriceLabel(layout, theme, compressed) {
+        return {id: "price-scale-label", type: "text", silent: true, z: 6,
+            style: {x: layout.left + 4, y: layout.top - 15, font: "11px system-ui, sans-serif",
+                fill: theme.muted, text: compressed ? "Price (compressed tails)" : "Price (linear)"}};
+    }
+
+    function ResponsiveOptions(spec, theme, branding, width, height, volumeMode, price) {
         const layout = Layout(width, height, spec.stress);
         const grid = (top, height) => ({left: layout.left, right: layout.right, top, height,
             backgroundColor: theme.panel, show: true, borderWidth: 0, outerBoundsMode: "none"});
@@ -175,7 +242,8 @@
                 textStyle: {fontSize: 19, fontWeight: 600, color: theme.text,
                     width: Math.max(120, width - 110), overflow: "truncate"}},
             grid: grids,
-            graphic: [...BrandingGraphics(branding, layout), VolumeLabel(layout, theme, volumeMode)],
+            graphic: [...BrandingGraphics(branding, layout), PriceLabel(layout, theme, price.unit === undefined),
+                VolumeLabel(layout, theme, volumeMode)],
             dataZoom: [{id: "time-slider", left: layout.left, right: layout.right}],
             series: spec.markers.length ? [{id: MARKERS, labelLayout: MarkerLayout(layout)}] : [],
             ...(spec.pressure ? {legend: [{id: FUZZY_LEGEND, top: layout.stressTop - 22, right: layout.right}]} : {}),
@@ -255,41 +323,22 @@
             lineStyle: {color: theme.secondary, width: 2}, itemStyle: {color: theme.secondary}};
     }
 
-    function BuildOptions(spec, theme, branding, width, height, mode = "stress", domain, volumeMode) {
+    function BuildOptions(spec, theme, branding, width, height, mode = "stress", domain, volumeMode, price) {
         if (spec.schema_version !== 1) throw new Error("Unsupported chart schema version");
         domain ??= ChartDomain(spec);
         volumeMode ??= AutomaticVolumeMode(spec.candles, domain.timestamps, domain.initialWindow, "linear");
+        price ??= PriceProjection(spec, domain, domain.initialWindow, "auto");
         const layout = Layout(width, height, spec.stress);
-        const responsive = ResponsiveOptions(spec, theme, branding, width, height, volumeMode);
+        const responsive = ResponsiveOptions(spec, theme, branding, width, height, volumeMode, price);
         const timeAxes = responsive.grid.map((_, index) => index);
         const {timestamps, interval, initialWindow} = domain;
-        let magnitude = 0;
-        let minimumMagnitude = Infinity;
-        spec.candles.forEach((candle) => {
-            magnitude = Math.max(magnitude, Math.abs(candle.low), Math.abs(candle.high));
-            [candle.open, candle.close, candle.low, candle.high].forEach((value) => {
-                if (value !== 0) minimumMagnitude = Math.min(minimumMagnitude, Math.abs(value));
-            });
-        });
-        spec.series.forEach((overlay) => overlay.values.forEach((value) => {
-            if (value !== null) {
-                magnitude = Math.max(magnitude, Math.abs(value));
-                if (value !== 0) minimumMagnitude = Math.min(minimumMagnitude, Math.abs(value));
-            }
-        }));
-        // Extreme finite domains need normalization before ECharts computes differences/ticks.
-        const priceScale = magnitude > 1e100 || (magnitude > 0 && magnitude < 1e-100) ? magnitude : 1;
-        if (priceScale !== 1 && minimumMagnitude / magnitude < 1e-12) {
-            throw new RangeError("Interactive charts cannot preserve this mixed numeric range; rescale prices/overlays or remove extreme outlier series");
-        }
         const volumeScale = domain.volumeScales[volumeMode];
         const selected = {};
         selected[PRICE] = true;
         selected[VOLUME] = true;
         const series = [{id: PRICE, name: PRICE, type: "candlestick", xAxisIndex: 0, yAxisIndex: 0, progressive: 0,
             encode: {x: 0, y: [1, 2, 3, 4]},
-            data: spec.candles.map((candle, index) => [timestamps[index], candle.open / priceScale,
-                candle.close / priceScale, candle.low / priceScale, candle.high / priceScale]),
+            data: PriceCandles(spec.candles, timestamps, price.project),
             itemStyle: {color: theme.panel, color0: theme.down, borderColor: theme.up, borderColor0: theme.down},
             emphasis: {itemStyle: {borderWidth: 2}}, barMaxWidth: 20},
         {id: VOLUME, name: VOLUME, type: "bar", xAxisIndex: 1, yAxisIndex: 1, progressive: 0,
@@ -306,7 +355,7 @@
             selected[name] = overlay.visible;
             series.push({id: name, name, type: overlay.kind === "points" ? "scatter" : "line", progressive: 0,
                 xAxisIndex: 0, yAxisIndex: 0, encode: {x: 0, y: 1},
-                data: overlay.values.map((value, candleIndex) => [timestamps[candleIndex], value === null ? null : value / priceScale]), connectNulls: false,
+                data: PriceOverlay(overlay, timestamps, price.project), connectNulls: false,
                 showSymbol: false, symbolSize: Math.max(midpoint ? 6 : 3, overlay.width * 2),
                 lineStyle: {color, width: overlay.width, type: overlay.dashed ? "dashed" : "solid"},
                 itemStyle: {color}, emphasis: {disabled: true}, z: midpoint ? 5 : 4});
@@ -315,16 +364,7 @@
             selected[MARKERS] = true;
             series.push({id: MARKERS, name: MARKERS, type: "scatter", xAxisIndex: 0, yAxisIndex: 0, progressive: 0,
                 symbolSize: 5, z: 6, itemStyle: {color: theme.warning}, labelLayout: MarkerLayout(layout),
-                data: spec.markers.map((marker) => {
-                    const candle = spec.candles[marker.candle_index];
-                    const price = marker.position === "above" ? candle.high : marker.position === "below" ?
-                        candle.low : candle.high / 2 + candle.low / 2;
-                    return {value: [timestamps[marker.candle_index], price / priceScale], itemStyle: {color: marker.color || theme.warning},
-                        label: {show: true, formatter: () => marker.text,
-                            position: marker.position === "below" ? "bottom" : marker.position === "center" ? "inside" : "top",
-                            color: marker.color || theme.warning, fontSize: 11, distance: 5,
-                            width: 180, overflow: "truncate"}};
-                })});
+                data: PriceMarkers(spec, timestamps, price.project, theme)});
         }
         if (spec.stress) series.push(FuzzySeries(spec, timestamps, mode, theme));
         // The half-bar margins already cover edge candles. ECharts adds extra
@@ -355,11 +395,7 @@
                 feature: {dataZoom: {yAxisIndex: false, xAxisIndex: timeAxes}}},
             grid: responsive.grid,
             xAxis: timeAxes.map(axis),
-            yAxis: [{type: "value", gridIndex: 0, scale: true,
-                axisLabel: {color: theme.muted, formatter: (value) => ScaledText(value, priceScale, spec.price_precision)},
-                splitLine: {lineStyle: {color: theme.grid}}, axisPointer: {label: {
-                    formatter: (parameters) => ScaledText(parameters.value, priceScale, spec.price_precision)}}},
-            VolumeAxis(theme, volumeScale, volumeMode), ...fuzzyAxis],
+            yAxis: [PriceAxis(spec, theme, price), VolumeAxis(theme, volumeScale, volumeMode), ...fuzzyAxis],
             axisPointer: {link: [{xAxisIndex: timeAxes}], lineStyle: {color: theme.accent, type: "dashed"}},
             tooltip: {trigger: "axis", renderMode: "richText", confine: true,
                 backgroundColor: theme.panel, borderColor: theme.grid, textStyle: {color: theme.text},
@@ -399,12 +435,21 @@
         const zoomHistory = [];
         let fuzzyMode = "stress";
         let volumePreference = "auto";
+        let pricePreference = "auto";
+        let price = PriceProjection(spec, domain, domain.initialWindow, pricePreference);
+        let restoredPrice = price;
         let inspectedIndex;
+        let inspectedPrice;
         const {timestamps} = domain;
-        chart.on("updateaxispointer", ({dataIndex}) => {
+        chart.on("updateaxispointer", ({dataIndex, axesInfo}) => {
             if (Number.isInteger(dataIndex)) inspectedIndex = dataIndex;
+            const axis = axesInfo?.find(({axisDim, axisIndex}) => axisDim === "y" && axisIndex === 0);
+            inspectedPrice = axis ? price.unproject(axis.value) : undefined;
         });
-        chart.getZr().on("globalout", () => {inspectedIndex = undefined;});
+        chart.getZr().on("globalout", () => {
+            inspectedIndex = undefined;
+            inspectedPrice = undefined;
+        });
         function ZoomRange() {
             // Reading the live range avoids cloning all candle and overlay data on a drag.
             const {startValue, endValue} = chart.getModel().getComponent("dataZoom", 0).option;
@@ -415,7 +460,8 @@
         let restoredVolumeMode = volumeMode;
         function UpdateChartLabel() {
             const fuzzy = spec.stress ? ", " + FUZZY_LABELS[fuzzyMode] : "";
-            container.setAttribute?.("aria-label", "Candlestick price" + fuzzy + " and volume chart (" +
+            const priceLabel = price.unit === undefined ? "compressed tails" : "linear";
+            container.setAttribute?.("aria-label", "Candlestick price (" + priceLabel + ")" + fuzzy + " and volume chart (" +
                 VOLUME_LABELS[volumeMode].toLowerCase() + " volume scale)");
         }
         UpdateChartLabel();
@@ -425,7 +471,11 @@
             if (time >= startValue && time <= endValue) {
                 const x = chart.convertToPixel({xAxisIndex: 0}, time);
                 const priceGrid = chart.getModel().getComponent("grid", 0).coordinateSystem.getRect();
-                chart.dispatchAction({type: "updateAxisPointer", x, y: priceGrid.y + priceGrid.height / 2});
+                const projected = Number.isFinite(inspectedPrice) ?
+                    chart.convertToPixel({yAxisIndex: 0}, price.project(inspectedPrice)) : NaN;
+                const y = projected >= priceGrid.y && projected <= priceGrid.y + priceGrid.height ? projected :
+                    priceGrid.y + priceGrid.height / 2;
+                chart.dispatchAction({type: "updateAxisPointer", x, y});
             }
         }
         function UpdateVolumeScale(previous = volumeMode) {
@@ -446,6 +496,25 @@
             volumePreference = preference;
             UpdateVolumeScale("linear");
         }
+        function UpdatePriceScale(restart = false) {
+            const next = PriceProjection(spec, domain, zoom, pricePreference, restart ? undefined : price);
+            if (next === price) return;
+            const layout = Layout(chart.getWidth(), chart.getHeight(), spec.stress);
+            const series = [{id: PRICE, data: PriceCandles(spec.candles, timestamps, next.project)},
+                ...spec.series.map((overlay) => ({id: SeriesName(overlay), data: PriceOverlay(overlay, timestamps, next.project)}))];
+            if (spec.markers.length) series.push({id: MARKERS, data: PriceMarkers(spec, timestamps, next.project, theme)});
+            chart.setOption({yAxis: [PriceAxis(spec, theme, next)], series,
+                graphic: [PriceLabel(layout, theme, next.unit === undefined)]});
+            price = next;
+            UpdateChartLabel();
+            RefreshPointer();
+        }
+        function SetPriceScale(preference) {
+            if (preference !== "auto" && !Object.hasOwn(PRICE_LABELS, preference)) throw new Error("Unknown price scale");
+            if (preference === pricePreference) return;
+            pricePreference = preference;
+            UpdatePriceScale(true);
+        }
         chart.on("datazoom", () => {
             const next = ZoomRange();
             if (next.startValue === zoom.startValue && next.endValue === zoom.endValue) return;
@@ -453,6 +522,7 @@
             zoomHistory.push(zoom);
             zoom = next;
             UpdateVolumeScale();
+            UpdatePriceScale();
         });
         function PreviousZoom() {
             const previous = zoomHistory.pop();
@@ -460,6 +530,7 @@
             chart.dispatchAction({type: "dataZoom", ...previous}, {silent: true});
             zoom = ZoomRange();
             UpdateVolumeScale();
+            UpdatePriceScale();
             return true;
         }
         function Reset() {
@@ -468,9 +539,12 @@
             zoom = ZoomRange();
             zoomHistory.length = 0;
             inspectedIndex = undefined;
+            inspectedPrice = undefined;
             // ECharts restores the original option snapshot from the current theme.
             volumeMode = restoredVolumeMode;
+            price = restoredPrice;
             UpdateVolumeScale("linear");
+            UpdatePriceScale(true);
             UpdateChartLabel();
             boxZoom = false;
             chart.dispatchAction({type: "takeGlobalCursor", key: "dataZoomSelect", dataZoomSelectActive: false});
@@ -508,8 +582,9 @@
             theme = nextTheme;
             branding = {...branding, watermark: TintWatermark(branding.wordmark, theme, environment)};
             chart.setOption(BuildOptions(spec, theme, branding, chart.getWidth(), chart.getHeight(), fuzzyMode,
-                domain, volumeMode), {notMerge: true});
+                domain, volumeMode, price), {notMerge: true});
             restoredVolumeMode = volumeMode;
+            restoredPrice = price;
             chart.dispatchAction({type: "dataZoom", ...zoom}, {silent: true});
             zoom = ZoomRange();
             const initial = Selected();
@@ -530,7 +605,7 @@
             const width = chart.getWidth();
             const height = chart.getHeight();
             // Preserve zoom and selected legends while replacing only layout-dependent components.
-            chart.setOption(ResponsiveOptions(spec, theme, branding, width, height, volumeMode), {replaceMerge: ["graphic"]});
+            chart.setOption(ResponsiveOptions(spec, theme, branding, width, height, volumeMode, price), {replaceMerge: ["graphic"]});
         }
         function Listen(element, type, handler) {
             element.addEventListener(type, handler);
@@ -553,9 +628,10 @@
             Listen(environment, "resize", Resize);
         }
         Listen(environment, "pagehide", Dispose);
-        return {Reset, SetBoxZoom, FullRange, PreviousZoom, ToggleGroup, SetFuzzyMode, SetVolumeScale, SetTheme, ExportPNG, Resize,
+        return {Reset, SetBoxZoom, FullRange, PreviousZoom, ToggleGroup, SetFuzzyMode, SetVolumeScale, SetPriceScale, SetTheme, ExportPNG, Resize,
             Dispose, Listen, groups, seriesLabels, Selected, chart, get fuzzyMode() {return fuzzyMode;},
-            get boxZoom() {return boxZoom;}, get volumeMode() {return volumeMode;}};
+            get boxZoom() {return boxZoom;}, get volumeMode() {return volumeMode;},
+            get priceMode() {return price.unit === undefined ? "compressed" : "linear";}};
     }
 
     function LoadBranding(branding, environment) {
@@ -582,15 +658,19 @@
 
     function AttachControls(controller, controls, status, environment, themes, initialTheme) {
         const buttons = controls.querySelectorAll("button[data-action]");
-        const volumeScale = controls.querySelector("[data-volume-scale]");
-        controller.Listen(volumeScale, "change", () => {
-            try {
-                controller.SetVolumeScale(volumeScale.value);
-                status.textContent = "Volume scale: " + VOLUME_LABELS[controller.volumeMode].toLowerCase() + ".";
-            } catch (error) {
-                status.textContent = "Chart action failed: " + error.message;
-            }
-        });
+        function ScaleControl(selector, name, setScale, effective) {
+            const select = controls.querySelector(selector);
+            controller.Listen(select, "change", () => {
+                try {
+                    setScale(select.value);
+                    status.textContent = name + " scale: " + effective().toLowerCase() + ".";
+                } catch (error) {
+                    status.textContent = "Chart action failed: " + error.message;
+                }
+            });
+        }
+        ScaleControl("[data-price-scale]", "Price", controller.SetPriceScale, () => PRICE_LABELS[controller.priceMode]);
+        ScaleControl("[data-volume-scale]", "Volume", controller.SetVolumeScale, () => VOLUME_LABELS[controller.volumeMode]);
         const box = controls.querySelector('[data-action="box"]');
         let themeName = initialTheme;
         const actions = {

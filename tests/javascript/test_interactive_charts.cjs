@@ -6,6 +6,8 @@ const {readFileSync} = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const adapter = require(path.join(root, "pricegenerator/rendering/assets/interactive.js"));
+const {ChoosePriceBand, CompressedProjection} = require(path.join(root, "pricegenerator/rendering/assets/price_scale.js"));
+const {PriceScaleFixture} = require("./price_scale_fixture.cjs");
 // Keep the runtime and options in one realm: ECharts uses instanceof Array.
 // Suppress animation timers only; the actual model/layout/draw path still runs.
 const runtime = Function("setTimeout", "clearTimeout", readFileSync(path.join(root,
@@ -398,7 +400,8 @@ test("accessible buttons wire real actions and group names stay plain text", () 
     const groups = Element();
     const series = Element();
     const volumeScale = Element();
-    const selectors = {"[data-groups]": groups, "[data-series]": series, "[data-volume-scale]": volumeScale,
+    const priceScale = Element();
+    const selectors = {"[data-groups]": groups, "[data-series]": series, "[data-volume-scale]": volumeScale, "[data-price-scale]": priceScale,
         '[data-action="box"]': buttons[1]};
     const controls = {querySelectorAll: () => buttons, querySelector: (selector) => selectors[selector]};
     const created = [];
@@ -410,6 +413,10 @@ test("accessible buttons wire real actions and group names stay plain text", () 
     volumeScale.listeners.get("change")();
     assert.equal(controller.volumeMode, "logarithmic");
     assert.equal(status.textContent, "Volume scale: logarithmic.");
+    priceScale.value = "compressed";
+    priceScale.listeners.get("change")();
+    assert.equal(controller.priceMode, "compressed");
+    assert.equal(status.textContent, "Price scale: compressed.");
     buttons[6].click();
     assert.equal(buttons[5].attributes["aria-pressed"], "false");
     assert.equal(buttons[6].attributes["aria-pressed"], "true");
@@ -443,6 +450,7 @@ test("accessible buttons wire real actions and group names stay plain text", () 
     controller.Dispose();
     assert.ok(buttons.every((button) => button.listeners.size === 0));
     assert.equal(volumeScale.listeners.size, 0);
+    assert.equal(priceScale.listeners.size, 0);
 });
 
 
@@ -568,4 +576,134 @@ test("volume scale handles zero, short, sparse, fractional, ordinary and multipl
             controller.Dispose();
         }
     }
+});
+
+test("isolated wicks or an extreme body leave the ordinary price band visible in original units", () => {
+    for (const kind of ["upper", "lower", "body", "signed"]) {
+        const spec = PriceScaleFixture(kind);
+        const original = JSON.stringify(spec);
+        const chart = NewChart(spec);
+        const controller = adapter.CreateController(chart, spec, theme, branding, {}, Environment());
+        const data = (series) => chart.getOption().series[series].data;
+        const y = (value) => chart.convertToPixel({yAxisIndex: 0}, value);
+        const ordinaryHeight = () => Math.abs(y(data(0)[0][3]) - y(data(0)[0][4]));
+        const inspect = (index) => chart.getOption().tooltip[0].formatter([{axisValue: Date.parse(spec.candles[index].datetime),
+            seriesName: "__pg_price"}]);
+        try {
+            assert.equal(controller.priceMode, "compressed", kind);
+            assert.equal(controller.volumeMode, "logarithmic", kind);
+            const displayed = ordinaryHeight();
+            assert.ok(displayed > 20, `${kind} ordinary candle must be visible`);
+            const spike = spec.candles[158];
+            const extremeValue = kind === "signed" || kind === "lower" ? spike.low : spike.high;
+            const position = data(0)[158][kind === "signed" || kind === "lower" ? 3 : 4];
+            assert.ok(Number.isFinite(y(position)), kind);
+            const cross = chart.getOption().yAxis[0].axisPointer.label.formatter;
+            assert.equal(Number(cross({value: chart.convertFromPixel({yAxisIndex: 0}, y(position))})), extremeValue, kind);
+            assert.ok(inspect(158).includes(kind === "signed" ? "-100000000.00" : kind === "lower" ? "1.00e-100" : "100000000.00"));
+            assert.equal(data(2)[12][1], data(0)[12][1], "The overlay must project the same source price to the same point");
+            assert.equal(data(3)[0].value[1], data(0)[158][4], "The marker must use the transformed candle high");
+            const volume = data(1);
+            controller.SetPriceScale("linear");
+            assert.equal(controller.priceMode, "linear", kind);
+            assert.deepEqual(data(1), volume, "Price scale must not change volume geometry");
+            assert.ok(ordinaryHeight() < (kind === "lower" ? 10 : 1), `${kind} manual linear must reproduce the loss of height`);
+            assert.equal(JSON.stringify(spec), original, "Changing the display scale altered source data");
+        } finally {
+            controller.Dispose();
+        }
+    }
+});
+
+test("compressed projection is reversible on both sides and through zero across extreme numeric ranges", () => {
+    const scale = CompressedProjection({lower: -2, upper: 3, logWidth: Math.log(5)});
+    const values = [-1e308, -50000, -2.01, -2, -1, 0, 1, 3, 3.01, 40000, 1e308];
+    const positions = values.map(scale.project);
+    assert.ok(positions.every((value, index) => Number.isFinite(value) && (index === 0 || value > positions[index - 1])));
+    for (const [index, raw] of values.entries()) {
+        assert.ok(Math.abs((scale.unproject(positions[index]) - raw) / (raw || 1)) < 1e-11, String(raw));
+    }
+    const tiny = CompressedProjection({lower: 0, upper: 1e-301, logWidth: Math.log(1e-301)});
+    for (const raw of [-1e308, -1e-302, 0, 5e-302, 1e-301, 1e308]) {
+        const projected = tiny.project(raw);
+        const restored = tiny.unproject(projected);
+        assert.ok(Number.isFinite(projected));
+        assert.ok(Math.abs((restored - raw) / (raw || 1)) < 1e-11, String(raw));
+    }
+});
+
+test("an isolated finite high can coexist with a tiny ordinary source band", () => {
+    const spec = PriceScaleFixture("ordinary");
+    spec.series = [];
+    spec.candles.forEach((candle) => {
+        for (const key of ["open", "high", "low", "close"]) candle[key] *= 1e-302;
+    });
+    spec.candles[158].high = 1e308;
+    const chart = NewChart(spec);
+    try {
+        const options = chart.getOption();
+        const price = options.series[0].data;
+        assert.ok(price.every((item) => item.every(Number.isFinite)));
+        assert.equal(Number(options.yAxis[0].axisLabel.formatter(price[158][4])), 1e308);
+        const height = Math.abs(chart.convertToPixel({yAxisIndex: 0}, price[0][3]) -
+            chart.convertToPixel({yAxisIndex: 0}, price[0][4]));
+        assert.ok(height > 0.5, "The original band must remain separable from the high wick");
+    } finally {
+        chart.dispose();
+    }
+});
+
+test("automatic price scale responds to the visible window and preserves manual choices through state changes", () => {
+    for (const kind of ["shift", "trend"]) {
+        const spec = PriceScaleFixture(kind);
+        const timestamps = spec.candles.map(({datetime}) => Date.parse(datetime));
+        assert.equal(ChoosePriceBand(spec.candles, timestamps, {startValue: timestamps[0], endValue: timestamps.at(-1)},
+            "auto", false), null, `${kind} is a sustained move`);
+    }
+    const spec = PriceScaleFixture("upper");
+    const chart = NewChart(spec);
+    const environment = {...Environment(), document: {createElement: () => Canvas()}};
+    const controller = adapter.CreateController(chart, spec, theme, branding, {}, environment);
+    const time = (index) => Date.parse(spec.candles[index].datetime);
+    const zoom = (index) => chart.dispatchAction({type: "dataZoom", startValue: time(0), endValue: time(index)});
+    try {
+        zoom(130);
+        assert.equal(controller.priceMode, "linear");
+        assert.equal(controller.volumeMode, "linear");
+        assert.equal(controller.PreviousZoom(), true);
+        assert.equal(controller.priceMode, "compressed");
+        controller.SetVolumeScale("linear");
+        controller.SetPriceScale("compressed");
+        zoom(130);
+        controller.ToggleGroup("Trend");
+        controller.SetFuzzyMode("pressure");
+        controller.SetTheme({...theme, background: "#ffffff"});
+        controller.Resize();
+        assert.equal(controller.priceMode, "compressed");
+        assert.equal(controller.volumeMode, "linear");
+        assert.equal(controller.fuzzyMode, "pressure");
+        assert.equal(controller.Selected().__pg_overlay_mean, true);
+        assert.equal(chart.getOption().dataZoom[0].endValue, time(130));
+        assert.equal(chart.convertToPixel({xAxisIndex: 0}, time(12)), chart.convertToPixel({xAxisIndex: 2}, time(12)));
+        controller.SetPriceScale("linear");
+        controller.Reset();
+        assert.equal(controller.priceMode, "linear");
+        assert.equal(controller.volumeMode, "linear");
+        controller.SetPriceScale("auto");
+        assert.equal(controller.priceMode, "compressed");
+    } finally {
+        controller.Dispose();
+    }
+});
+
+test("price band uses distinct entry and exit thresholds near the same visible range", () => {
+    const spec = PriceScaleFixture("ordinary");
+    const timestamps = spec.candles.map(({datetime}) => Date.parse(datetime));
+    const window = {startValue: timestamps[0], endValue: timestamps.at(-1)};
+    const typical = ChoosePriceBand(spec.candles, timestamps, window, "compressed");
+    spec.candles[158].high = typical.minimum + 6 * (typical.upper - typical.lower);
+    assert.equal(ChoosePriceBand(spec.candles, timestamps, window, "auto", false), null);
+    assert.ok(ChoosePriceBand(spec.candles, timestamps, window, "auto", true));
+    spec.candles[158].high = typical.minimum + 3 * (typical.upper - typical.lower);
+    assert.equal(ChoosePriceBand(spec.candles, timestamps, window, "auto", true), null);
 });
