@@ -108,6 +108,27 @@ The bundled runtime is 658,040 bytes uncompressed and 224,045 bytes gzip at
 level 9. These are runtime-bundle sizes, not the total HTML size or an estimate
 of render speed. HTML size also includes data and branding.
 
+## Experimental multiscale HTML
+
+Pass `multiscale=True` to `Chart` or `--multiscale` to the `chart` command.
+The file includes packed original observations. It uses the original UTC
+range for the navigation preview. The current view displays at most 512
+candle groups and returns to original candles when they fit the plot width.
+The caption and tooltip identify the resolution, including the first and last
+source timestamps of grouped candles. Grouped volumes sum the recorded
+activity and indicator readings stay at the original final bar of each group.
+Individual markers appear when their source candles are shown.
+
+Use the wheel, box zoom, slider or drag to move through time. With the chart
+focused, Left and Right pan, `+` and `−` zoom, and Home restores the full
+range. The single HTML file needs no server or network connection. Its
+packed source limit is 64 MiB with at most one million candles. A source
+above either limit opens an explicitly labeled exact tail of up to 1,000
+original candles. **Reduce groups** lowers the live view to at most 128
+groups while retaining the source and current time window. Fuzzy panes are available for up to 25,000 source candles
+in the multiscale view when the fuzzy extra is installed. The Workbench
+keeps its existing HTML export limit.
+
 ## Reproducible verification
 
 ```sh

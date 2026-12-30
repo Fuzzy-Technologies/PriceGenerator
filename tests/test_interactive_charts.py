@@ -1,9 +1,12 @@
 """Verify offline HTML, safe input handling, and reproducible bundled assets."""
 
 import hashlib
+from base64 import b64decode
 from html.parser import HTMLParser
 import json
+import math
 from pathlib import Path
+from struct import iter_unpack
 import subprocess
 import sys
 
@@ -143,6 +146,43 @@ def test_SaveInteractivePreservesExplicitPathAndUTF8(tmp_path: Path) -> None:
     result = SaveInteractive(spec, path)
     assert result == path
     assert path.read_text(encoding="utf-8") == RenderInteractive(spec)
+
+
+def test_MultiscalePacksTheExactOriginalCandlesAndOverlay() -> None:
+    """Keep the source in one binary payload with no duplicate candle objects."""
+
+    spec = SampleSpec()
+    result = ParseDocument(RenderInteractive(spec, multiscale=True))
+    metadata = json.loads(result.scripts["chart-spec"])
+    rows = list(iter_unpack("<7d", b64decode(result.scripts["chart-source"])))
+    assert len(rows) == len(spec.candles), "One packed row is required for every source candle"
+    assert "candles" not in metadata and "values" not in metadata["series"][0]
+    assert metadata["series"][0]["key"] == spec.series[0].key
+
+    for row, candle in zip(rows, spec.candles, strict=True):
+        assert row[1:6] == (candle.open, candle.high, candle.low, candle.close, candle.volume)
+
+    assert rows[1][0] - rows[0][0] == 3_600_000, "The packed source lost its UTC separation"
+    assert math.isnan(rows[0][6]), "The original overlay gap must remain unavailable"
+    assert rows[1][6] == spec.series[0].values[1]
+
+
+def test_MultiscaleLimitUsesAnnouncedExactTail(monkeypatch) -> None:
+    """Leave the original snapshot intact when only its tail fits the rendering limit."""
+
+    from pricegenerator.rendering import _multiscale as multiscale
+
+    monkeypatch.setattr(multiscale, "MAX_ROWS", 1)
+    monkeypatch.setattr(multiscale, "FALLBACK_ROWS", 1)
+    spec = SampleSpec()
+    html = RenderInteractive(spec, multiscale=True)
+    scripts = ParseDocument(html).scripts
+    stored = ChartSpec.FromDict(json.loads(scripts["chart-spec"]))
+    assert "Showing the last 1 of 3 original candles" in html
+    assert "chart-source" not in scripts, "The fallback must omit the oversized binary source"
+    assert stored.candles == spec.candles[-1:]
+    assert stored.series[0].values == spec.series[0].values[-1:]
+    assert len(spec.candles) == 3, "The fallback modified the original chart snapshot"
 
 
 def test_SaveInteractivePropagatesFilesystemErrors(tmp_path: Path) -> None:

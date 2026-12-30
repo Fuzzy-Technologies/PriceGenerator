@@ -455,3 +455,51 @@ test("tooltips format count and fractional volume without full-series guide clut
     spec.candles[1].volume = 1;
     assert.equal(adapter.BuildOptions(spec, theme, branding, 1280, 760).yAxis[1].minInterval, 1);
 });
+
+test("multiscale redraw projects only the latest UTC range and keeps the selected overlays", () => {
+    const source = Spec(80);
+    const interval = 3600000;
+    const time = (index) => Date.parse(source.candles[index].datetime);
+    const bounds = {startValue: time(0) - interval / 2, endValue: time(79) + interval / 2, interval};
+    const requests = new Map();
+    const rendered = [];
+    let nextRequest = 0;
+    let accessible = "";
+    const viewport = {bounds, Project(range, pixels) {
+        rendered.push({range, pixels});
+        const indices = source.candles.flatMap((candle, index) => {
+            const milliseconds = Date.parse(candle.datetime);
+            return milliseconds >= range.startValue && milliseconds <= range.endValue ? [index] : [];
+        });
+        return {...source, candles: indices.map((index) => source.candles[index]), markers: [],
+            series: source.series.map((series) => ({...series, values: indices.map((index) => series.values[index])})),
+            viewport: {...bounds, overview: [[time(0), 102], [time(79), 105]], label: `${indices.length} original candles`}};
+    }};
+    const initial = viewport.Project(bounds);
+    const chart = NewChart(initial);
+    const container = {setAttribute(_name, value) {accessible = value;}, addEventListener() {}, removeEventListener() {}};
+    const environment = {...Environment(), requestAnimationFrame(action) {
+        requests.set(++nextRequest, action);
+        return nextRequest;
+    }, cancelAnimationFrame(id) {requests.delete(id);}};
+    const controller = adapter.CreateController(chart, initial, theme, branding, container, environment, viewport, {});
+    try {
+        controller.ToggleGroup("Trend");
+        chart.dispatchAction({type: "dataZoom", startValue: time(15), endValue: time(22)});
+        chart.dispatchAction({type: "dataZoom", startValue: time(35), endValue: time(43)});
+        assert.equal(requests.size, 1, "One frame must batch multiple viewport requests");
+        requests.values().next().value();
+        assert.deepEqual(rendered.at(-1).range, {startValue: time(35), endValue: time(43)});
+        assert.equal(chart.getModel().getSeriesByIndex(0).getData().count(), 9);
+        assert.equal(chart.getOption().series[0].data[0][0], time(35));
+        assert.equal(controller.Selected().__pg_overlay_sma, true);
+        assert.match(accessible, /9 original candles/);
+        assert.equal(chart.getOption().graphic[0].elements.filter(({id}) => id === "viewport-overview").length, 1);
+        assert.equal(chart.getOption().yAxis[0].axisLabel.formatter(5e11), "5.00e+11");
+        assert.equal(controller.ToggleReduced(), true);
+        assert.equal(rendered.at(-1).pixels, 128);
+        assert.match(accessible, /Reduced view · 9 original candles/);
+    } finally {
+        controller.Dispose();
+    }
+});

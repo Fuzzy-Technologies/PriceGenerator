@@ -63,20 +63,28 @@ def _Format(output: Path | None, format: str | None) -> str:
 def Chart(
     data, output: str | Path | None = None, *, format: str | None = None,
     view: bool | None = None, quality: int = 90, analysis: bool = False,
-    markdown_report: str | Path | None = None, **options,
+    markdown_report: str | Path | None = None, multiscale: bool = False, **options,
 ) -> Path:
     """Save HTML by default and open it; static formats need an explicit path.
 
     Set view=False for batch use. SVG uses only the standard library; PNG/JPEG
     require pricegenerator[export]. Price analytics are opt-in for DataFrame
     input. Interactive HTML shows Market Stress when the fuzzy extra is available.
+    Set multiscale=True to opt into bounded offline viewport rendering.
     """
 
     if view is not None and not isinstance(view, bool):
         raise TypeError("view must be a boolean or None")
 
+    if not isinstance(multiscale, bool):
+        raise TypeError("multiscale must be a boolean")
+
     output_path = Path(output) if output is not None else None
     selected = _Format(output_path, format)
+
+    if multiscale and selected != "html":
+        raise ValueError("multiscale rendering requires the HTML chart format")
+
     spec = PrepareChart(data, analysis=analysis, **options)
 
     if markdown_report is not None and output_path is not None:
@@ -98,7 +106,7 @@ def Chart(
         if selected == "html":
             from .interactive import SaveInteractive
 
-            SaveInteractive(spec, output_path, market_stress=True)
+            SaveInteractive(spec, output_path, market_stress=True, multiscale=multiscale)
 
         elif selected == "svg":
             from .static import SaveSVG
