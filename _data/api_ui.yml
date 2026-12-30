@@ -31,6 +31,7 @@ en:
   charts: Build and export charts
   chart-types: Chart data types
   cli: Command-line entry points
+  scenarios: Market scenarios and history fitting
 ru:
   title: Справочник Python API
   draft: Черновик для разрабатываемой версии
@@ -64,3 +65,4 @@ ru:
   charts: Построение и экспорт графиков
   chart-types: Типы данных для графика
   cli: Вызов команд из Python
+  scenarios: Рыночные сценарии и настройка по истории

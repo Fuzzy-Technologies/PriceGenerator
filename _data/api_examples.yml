@@ -84,3 +84,15 @@ cli:
 
     status = Main(["generate", "--seed", "42", "--horizon", "24", "--output", "sample.csv"])
     assert status == 0
+scenarios:
+  en: Set one return per phase. The boundaries are zero-based, with the final index excluded.
+  ru: Зададим доходность каждой фазы. Нумерация начинается с нуля, правая граница в участок не входит.
+  code: |
+    from pricegenerator.scenarios import PhaseSpec, ScenarioSpec
+
+    scenario = ScenarioSpec((
+        PhaseSpec(50, target_fraction=0.08),
+        PhaseSpec(100, target_fraction=-0.06),
+        PhaseSpec(150, target_fraction=0.0),
+    ), seed=0)
+    assert scenario.PhaseIntervals() == ((0, 50), (50, 150), (150, 300))

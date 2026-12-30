@@ -221,6 +221,10 @@
     "scenario.MANIFEST_VERSION": {
       "en": "Format version for recording and replaying regime-model scenarios. It is checked independently of the library release and model identifier.",
       "ru": "Версия формата, в котором сохраняется запуск модели со сменой режимов. При воспроизведении она проверяется наряду с версией пакета и идентификатором модели."
+    },
+    "models.GenerateWavesBatches": {
+      "en": "Yield timestamp-free waves_v1 OHLCV rows with continuous serial state.",
+      "ru": "Выдаёт очередные порции случайных волн, сохраняя состояние между фазами."
     }
   },
   "terms": {
@@ -523,6 +527,18 @@
     "market_data.TimestampRange.timeframe_seconds": {
       "en": "Spacing of the requested timestamps in seconds. Fractional seconds are allowed down to exact nanoseconds.",
       "ru": "Шаг между отметками времени в секундах. Допускаются дробные значения вплоть до целой наносекунды."
+    },
+    "plan": {
+      "en": "Compiled generation instructions",
+      "ru": "Подготовленный план генерации"
+    },
+    "batch_size": {
+      "en": "Rows in a generation batch",
+      "ru": "Число строк в порции генератора"
+    },
+    "innovation_trace": {
+      "en": "Callback receiving the random draws",
+      "ru": "Функция получения случайных величин"
     }
   }
 }

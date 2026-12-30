@@ -39,6 +39,10 @@
     "rendering.theme": {
       "en": "Access the dark and light chart palettes and the packaged Fuzzy Technologies artwork used in chart files.",
       "ru": "Цветовые палитры тёмной и светлой тем и фирменные изображения Fuzzy Technologies, встроенные в графики."
+    },
+    "rendering.similarity": {
+      "en": "Render prepared similarity evidence as a self-contained offline report.",
+      "ru": "Автономный отчёт о сравнении с отложенной историей."
     }
   },
   "symbols": {
@@ -217,6 +221,18 @@
     "rendering.theme.THEMES": {
       "en": "Read-only palettes named dark and light. Each maps roles such as up, down, grid and background to hexadecimal colors.",
       "ru": "Две палитры только для чтения, dark и light. Каждому элементу графика сопоставлен цвет в шестнадцатеричном формате, например растущей и падающей свече, сетке или фону."
+    },
+    "rendering.similarity.HoldoutChartSpec": {
+      "en": "Attach the verified observed OHLCV window as optional price context.",
+      "ru": "Готовит данные графика для отложенного периода."
+    },
+    "rendering.similarity.RenderSimilarityHTML": {
+      "en": "Render the offline metric chart, seed details and optional observed price context.",
+      "ru": "Создаёт содержимое автономного HTML с результатами сравнения."
+    },
+    "rendering.similarity.SaveSimilarityHTML": {
+      "en": "Save an offline comparison and optional chart without opening a viewer.",
+      "ru": "Сохраняет автономный отчёт для просмотра в браузере."
     }
   },
   "terms": {
@@ -475,6 +491,14 @@
     "rendering.spec.ChartSpec.FromDict.data": {
       "en": "Mapping with schema_version and chart fields. Use ChartSpec.ToDict() or decode the JSON returned by ChartSpec.ToJSON().",
       "ru": "Словарь с полем schema_version и данными графика. Его можно получить через ChartSpec.ToDict() или при разборе JSON, который возвращает ChartSpec.ToJSON()."
+    },
+    "multiscale": {
+      "en": "Use bounded rendering of the visible time range",
+      "ru": "Ограничивать число отображаемых свечей в видимом интервале"
+    },
+    "holdout": {
+      "en": "Independent evaluation period",
+      "ru": "Отложенный период для независимой проверки"
     }
   }
 }
