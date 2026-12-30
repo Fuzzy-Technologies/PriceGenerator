@@ -1,0 +1,112 @@
+{
+  "kind": "fuzzy_wave_holdout_protocol",
+  "version": 1,
+  "scope": "An authored synthetic scenario goal, with no historical fit or prediction claim",
+  "baseline": {
+    "kind": "scenario",
+    "version": 1,
+    "seed": 0,
+    "initial_price": 100,
+    "instrument_id": "synthetic-holdout-304",
+    "clock": {"kind": "regular", "start": "2026-01-01T00:00:00Z", "timeframe_seconds": 3600},
+    "phases": [
+      {"bars": 72, "drift_log_return_per_bar": 0.00015, "waves": {"volatility_log_return_per_bar": 0.004, "wick_log_return_scale": 0.002, "volume_base": 1000, "volume_log_sigma": 0.10, "volume_persistence": 0.55, "volume_return_coupling": 0.2}},
+      {"bars": 24, "drift_log_return_per_bar": 0.0004, "waves": {"volatility_log_return_per_bar": 0.008, "wick_log_return_scale": 0.003, "volume_base": 1250, "volume_log_sigma": 0.10, "volume_persistence": 0.55, "volume_return_coupling": 0.2}},
+      {"bars": 24, "drift_log_return_per_bar": -0.0045, "waves": {"volatility_log_return_per_bar": 0.012, "wick_log_return_scale": 0.004, "volume_base": 1450, "volume_log_sigma": 0.10, "volume_persistence": 0.55, "volume_return_coupling": 0.2}},
+      {"bars": 24, "drift_log_return_per_bar": 0, "waves": {"volatility_log_return_per_bar": 0.0045, "wick_log_return_scale": 0.002, "volume_base": 800, "volume_log_sigma": 0.10, "volume_persistence": 0.55, "volume_return_coupling": 0.2}},
+      {"bars": 30, "drift_log_return_per_bar": 0.003, "waves": {"volatility_log_return_per_bar": 0.006, "wick_log_return_scale": 0.003, "volume_base": 1050, "volume_log_sigma": 0.10, "volume_persistence": 0.55, "volume_return_coupling": 0.2}}
+    ]
+  },
+  "targets": {
+    "kind": "fuzzy_phase_targets",
+    "version": 1,
+    "observation_window": 10,
+    "reference_window": 50,
+    "windows": [
+      {"phase": 0, "role": "calm", "start_bar": 60, "end_bar": 72, "metric": "stress", "minimum": 0.25, "maximum": 0.43},
+      {"phase": 0, "role": "calm", "start_bar": 60, "end_bar": 72, "metric": "pressure", "minimum": -0.35, "maximum": 0.35},
+      {"phase": 1, "role": "rising_stress", "start_bar": 4, "end_bar": 12, "metric": "stress", "minimum": 0.39, "maximum": 0.65},
+      {"phase": 1, "role": "rising_stress", "start_bar": 14, "end_bar": 24, "metric": "stress", "minimum": 0.58, "maximum": 0.75},
+      {"phase": 2, "role": "sell_off", "start_bar": 8, "end_bar": 24, "metric": "stress", "minimum": 0.5, "maximum": 0.75},
+      {"phase": 2, "role": "sell_off", "start_bar": 8, "end_bar": 24, "metric": "pressure", "minimum": -0.75, "maximum": -0.53},
+      {"phase": 3, "role": "consolidation", "start_bar": 12, "end_bar": 24, "metric": "stress", "minimum": 0.25, "maximum": 0.43},
+      {"phase": 3, "role": "consolidation", "start_bar": 12, "end_bar": 24, "metric": "pressure", "minimum": -0.3, "maximum": 0.3},
+      {"phase": 4, "role": "recovery", "start_bar": 10, "end_bar": 30, "metric": "stress", "minimum": 0.25, "maximum": 0.65},
+      {"phase": 4, "role": "recovery", "start_bar": 10, "end_bar": 30, "metric": "pressure", "minimum": 0.33, "maximum": 0.75}
+    ]
+  },
+  "bounds": [
+    {"phase": 1, "field": "volatility_log_return_per_bar", "minimum": 0.006, "maximum": 0.016},
+    {"phase": 1, "field": "volume_base", "minimum": 1000, "maximum": 2700},
+    {"phase": 2, "field": "drift_log_return_per_bar", "minimum": -0.016, "maximum": -0.003},
+    {"phase": 2, "field": "volatility_log_return_per_bar", "minimum": 0.006, "maximum": 0.015},
+    {"phase": 3, "field": "volatility_log_return_per_bar", "minimum": 0.003, "maximum": 0.006},
+    {"phase": 4, "field": "drift_log_return_per_bar", "minimum": 0.002, "maximum": 0.009}
+  ],
+  "candidates": [
+    {"id": "balanced", "changes": [
+      {"phase": 1, "field": "volatility_log_return_per_bar", "value": 0.011},
+      {"phase": 2, "field": "drift_log_return_per_bar", "value": -0.0055},
+      {"phase": 3, "field": "volatility_log_return_per_bar", "value": 0.0035},
+      {"phase": 4, "field": "drift_log_return_per_bar", "value": 0.004}
+    ]},
+    {"id": "strong-direction", "changes": [
+      {"phase": 1, "field": "volatility_log_return_per_bar", "value": 0.014},
+      {"phase": 1, "field": "volume_base", "value": 2600},
+      {"phase": 2, "field": "drift_log_return_per_bar", "value": -0.015},
+      {"phase": 4, "field": "drift_log_return_per_bar", "value": 0.008}
+    ]},
+    {"id": "lower-risk", "changes": [
+      {"phase": 1, "field": "volume_base", "value": 1600},
+      {"phase": 2, "field": "drift_log_return_per_bar", "value": -0.005},
+      {"phase": 2, "field": "volatility_log_return_per_bar", "value": 0.008},
+      {"phase": 4, "field": "drift_log_return_per_bar", "value": 0.004}
+    ]}
+  ],
+  "tuning": {
+    "seeds": [0, 1, 2, 3],
+    "trial_budget": 4,
+    "minimum_improvement": 0.005,
+    "tie_tolerance": 1e-12,
+    "minimum_coverage_per_window": 1.0,
+    "require_all_seeds": true
+  },
+  "evaluation": {
+    "seeds": [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112],
+    "unused_isolation_seeds": [901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912],
+    "minimum_paired_paths": 12,
+    "minimum_coverage_per_window": 1.0,
+    "minimum_mean_fuzzy_improvement": 0.005,
+    "maximum_mean_drawdown_increase": 0.02,
+    "maximum_mean_recovery_decrease": 0.10,
+    "minimum_direction_success_fraction": 0.75,
+    "individual_fuzzy_improvement_flag": 0.001,
+    "individual_drawdown_increase_flag": 0.015,
+    "individual_recovery_decrease_flag": 0.10,
+    "bootstrap_seed": 24680,
+    "bootstrap_replicates": 2000,
+    "quantile_method": "linear",
+    "require_95_percent_fuzzy_upper_bound_below_zero": true,
+    "unattainable_target": {"phase": 2, "start_bar": 8, "end_bar": 24, "metric": "stress", "minimum": 0.90, "maximum": 0.95},
+    "saturation": {
+      "target": {"phase": 2, "start_bar": 9, "end_bar": 10, "metric": "stress", "minimum": 0.75, "maximum": 0.75},
+      "start_bar": 96,
+      "event_bars": 24,
+      "lower_shock": {"volatility_multiplier": 8.0, "volume_multiplier": 20.0},
+      "higher_shock": {"volatility_multiplier": 20.0, "volume_multiplier": 80.0},
+      "equal_score_tolerance": 1e-12,
+      "material_volume_ratio": 1.95,
+      "material_realized_volatility_ratio": 1.30
+    }
+  },
+  "execution": {"chunk_size": 37, "fuzzyroutines_version": "2.1.0", "selected_plan_seed": 0},
+  "independent_metrics": {
+    "log_return": "Natural log of last close divided by previous close at the phase boundary",
+    "drawdown": "Maximum positive close-to-running-peak loss fraction, initialized to the preceding close",
+    "realized_volatility": "Square root of the sum of squared close-to-close log returns, without annualization",
+    "recovery_fraction": "Final close less trough after the pre-recovery peak, divided by peak less trough; null when there is no preceding loss",
+    "volume_ratio": "Mean phase volume divided by preceding phase mean; null for the first phase or a zero denominator",
+    "direction_success": "The sell-off phase has a negative close return and recovery has a positive close return"
+  },
+  "decision_scope": "At most isolated experimental follow-up. No exposure of tuning controls or historical-similarity claim."
+}
