@@ -188,6 +188,27 @@ out. These values describe past candles.
 In Python, `DirectionalPressure` from `pricegenerator.fuzzy_diagnostics`
 returns `score`, `path_efficiency` and `body_balance` on a UTC index.
 
+### Unusual volume
+
+The experimental Python profile compares each closed bar with the median
+volume of the previous 51 bars. The median of the previous three helps
+distinguish a spike from a sustained change. A sustained reading requires
+recent elevated activity of comparable magnitude to the current bar. All
+volume readings keep their source unit. This profile uses the optional fuzzy
+extra.
+
+```python
+from pricegenerator import ReadCSV
+from pricegenerator.volume_diagnostics import UnusualVolume
+
+print(UnusualVolume(ReadCSV("prices.csv")).tail())
+```
+
+The first 51 bars and zero baselines have no score. The result retains
+observed and reference volumes, the unclipped relative deviation, a status
+and a score from 0.25 to 0.75. Price range and chart scaling leave this volume
+diagnostic unchanged. [Rules and scalar trace](../../../fuzzy-diagnostics.md#unusual-volume).
+
 ## Use research APIs with explicit assumptions
 
 - [Calibration, bootstrap and scripted stress](https://fuzzy-technologies.com/PriceGenerator/en/reference/#research)
