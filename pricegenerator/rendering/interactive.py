@@ -94,11 +94,12 @@ def _IndicatorBlock(name: str, columns: tuple) -> str:
 
 
 def _FuzzyPane(spec: ChartSpec) -> tuple[str, str, str]:
-    """Prepare aligned series and controls for the two offline chart modes."""
+    """Prepare aligned series and controls for the available offline modes."""
 
     from pricegenerator.fuzzy_diagnostics import (
         DEFAULT_OBSERVATION_WINDOW, DEFAULT_REFERENCE_WINDOW, _PressureValues, _StressValues,
     )
+    from pricegenerator.rendering._unusual_volume import VOLUME_ACTION, VOLUME_HINT, VolumeRows
 
     try:
         stress = _StressValues(
@@ -108,6 +109,7 @@ def _FuzzyPane(spec: ChartSpec) -> tuple[str, str, str]:
         pressure = _PressureValues(
             [candle.open for candle in spec.candles], [candle.close for candle in spec.candles],
         )
+        unusual = VolumeRows(spec)
 
     except ImportError as error:
         return "", "", f'''<details class="hint">
@@ -117,15 +119,22 @@ def _FuzzyPane(spec: ChartSpec) -> tuple[str, str, str]:
 </details>'''
 
     payload = _IndicatorBlock("stress", stress) + "\n" + _IndicatorBlock("pressure", pressure)
-    controls = '''<div class="control-row fuzzy-pane" role="group" aria-label="Fuzzy indicator">
+    unusual_control = VOLUME_ACTION if unusual else ""
+    if unusual:
+        payload += f'\n<script id="chart-unusual-volume" type="application/json">{_JSON(unusual)}</script>'
+
+    controls = f'''<div class="control-row fuzzy-pane" role="group" aria-label="Fuzzy indicator">
 <strong>Fuzzy indicator</strong>
 <button type="button" data-action="stress" aria-pressed="true" aria-controls="chart">Stress</button>
 <button type="button" data-action="pressure" aria-pressed="false" aria-controls="chart">Bulls/Bears</button>
+{unusual_control}
 </div>'''
     hint = (f'<p class="hint">Stress compares range and volume over the last {DEFAULT_OBSERVATION_WINDOW} closed candles '
             f'with the preceding {DEFAULT_REFERENCE_WINDOW}. Bulls/Bears shows directional balance from −1 to +1. '
             'Positive values favor bulls, negative values favor bears and zero means equilibrium. '
             'Hover a candle to inspect the score and inputs.</p>')
+    if unusual:
+        hint += VOLUME_HINT
 
     if not any(math.isfinite(value) for value in stress[0]):
         hint = '<p class="hint">Market Stress unavailable for the supplied history.</p>' + hint
@@ -253,6 +262,7 @@ const ReadJSON = (id) => JSON.parse(document.getElementById(id).textContent);
 const spec = ReadJSON("chart-spec");
 if (document.getElementById("chart-stress")) spec.stress = ReadJSON("chart-stress");
 if (document.getElementById("chart-pressure")) spec.pressure = ReadJSON("chart-pressure");
+if (document.getElementById("chart-unusual-volume")) spec["unusual-volume"] = ReadJSON("chart-unusual-volume");
 PriceGeneratorView.Mount(document.getElementById("chart"), spec,
     ReadJSON("chart-theme"), ReadJSON("chart-branding"), document.getElementById("controls"),
     document.getElementById("status"), PriceGeneratorCharts, window, ReadJSON("chart-themes")).catch((error) => {{

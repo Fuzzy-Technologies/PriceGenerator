@@ -64,6 +64,31 @@ test("Mount followed immediately by PNG export contains decoded emblem and one p
     assert.equal(harness.events.size, 0);
 });
 
+test("native PNG exports the active unusual-volume pane at a reduced width", async () => {
+    const harness = CreateHarness();
+    const spec = Spec(80);
+    spec.width = 480;
+    spec.height = 480;
+    spec.stress = spec.candles.map(() => [0.25, 1, 1]);
+    spec.pressure = spec.candles.map(() => [0, 0, 0]);
+    spec["unusual-volume"] = spec.candles.map(({volume}, index) => index < 51 ?
+        [null, volume, null, null, null, null, null, null, "warm-up"] :
+        [index % 2 ? .5 : .25, volume, 200, 200, 3, 2, 1, .9, "spike"]);
+    const controller = await adapter.Mount(harness.Canvas(spec.width, spec.height), spec, theme, branding,
+        null, {textContent: ""}, harness.runtime, harness.environment);
+    try {
+        const stress = await harness.DecodePNG(controller.ExportPNG());
+        controller.SetFuzzyMode("unusual-volume");
+        const unusual = await harness.DecodePNG(controller.ExportPNG());
+        const {left, right, top, height} = controller.chart.getOption().grid[2];
+        assert.equal(controller.chart.getOption().yAxis[2].name, "Unusual volume · score");
+        assert.equal(unusual.width, 960);
+        assert.ok(Differences(stress, unusual, {x: left, y: top, width: spec.width - left - right, height}) > 150);
+    } finally {
+        controller.Dispose();
+    }
+});
+
 test("100k rows mount through the real engine with an immediately complete 1000-row viewport", async () => {
     const harness = CreateHarness();
     const spec = Spec(100000);

@@ -113,24 +113,16 @@ def DiagnoseUnusualVolume(
     )
 
 
-def UnusualVolume(data: "pd.DataFrame") -> "pd.DataFrame":
-    """Return original UTC timestamps, observed activity and its causal diagnostics.
-
-    The baseline is the median of the previous 51 recorded volumes and the
-    context the median of the previous three. Both exclude the scored bar.
-    Session gaps do not insert synthetic bars and prices never enter the score.
-    """
+def _VolumeValues(volume):
+    """Prepare aligned volume evidence for validated observations in both adapters."""
 
     import numpy as np
     import pandas as pd
 
-    from pricegenerator.market_data import ValidateOHLCV
-
-    canonical = ValidateOHLCV(data)
-    engine = _BackendVersion()
-    volume = canonical.volume.to_numpy()
-    reference = canonical.volume.rolling(REFERENCE_WINDOW).median().shift().to_numpy()
-    prior = canonical.volume.rolling(CONTEXT_WINDOW).median().shift().to_numpy()
+    volume = np.asarray(volume, dtype=np.float64)
+    series = pd.Series(volume)
+    reference = series.rolling(REFERENCE_WINDOW).median().shift().to_numpy()
+    prior = series.rolling(CONTEXT_WINDOW).median().shift().to_numpy()
     ratio, context, confirmation, score = np.full((4, len(volume)), np.nan)
 
     with np.errstate(over="ignore"):
@@ -158,11 +150,25 @@ def UnusualVolume(data: "pd.DataFrame") -> "pd.DataFrame":
         memberships.append({"ordinary": 1 - grade, "elevated": grade})
 
     score[ready] = _ProfileCentroid(*memberships, _RULES, _CENTERS)
-    result = pd.DataFrame(
-        {"volume": volume, "reference_volume": reference, "prior_median_volume": prior, "volume_ratio": ratio,
-         "relative_deviation": ratio - 1, "prior_activity_ratio": context, "confirmation_ratio": confirmation,
-         "status": status, "score": score},
-        index=pd.DatetimeIndex(canonical.datetime).as_unit("ns"),
-    )
+    return {"volume": volume, "reference_volume": reference, "prior_median_volume": prior, "volume_ratio": ratio,
+            "relative_deviation": ratio - 1, "prior_activity_ratio": context, "confirmation_ratio": confirmation,
+            "status": status, "score": score}
+
+
+def UnusualVolume(data: "pd.DataFrame") -> "pd.DataFrame":
+    """Return original UTC timestamps, observed activity and its causal diagnostics.
+
+    The baseline is the median of the previous 51 recorded volumes and the
+    context the median of the previous three. Both exclude the scored bar.
+    Session gaps do not insert synthetic bars and prices never enter the score.
+    """
+
+    import pandas as pd
+
+    from pricegenerator.market_data import ValidateOHLCV
+
+    canonical = ValidateOHLCV(data)
+    engine = _BackendVersion()
+    result = pd.DataFrame(_VolumeValues(canonical.volume.to_numpy()), index=pd.DatetimeIndex(canonical.datetime).as_unit("ns"))
     result.attrs.update(profile_id=PROFILE_ID, fuzzyroutines_version=engine)
     return result

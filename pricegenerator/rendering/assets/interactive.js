@@ -8,7 +8,9 @@
     const STRESS = "__pg_stress";
     const FUZZY_AXIS = "fuzzy-balance";
     const FUZZY_LEGEND = "fuzzy-mode";
-    const FUZZY_LABELS = {stress: "Market Stress", pressure: "Bulls/Bears"};
+    const FUZZY_LABELS = {stress: "Market Stress", pressure: "Bulls/Bears", "unusual-volume": "Unusual volume"};
+    const VOLUME_UNAVAILABLE = {"warm-up": "needs 51 earlier bars", "zero-reference": "zero reference volume",
+        "ratio-overflow": "ratio outside the finite numeric range"};
     const GROUP_HINTS = new Map([
         ["Close limits and trends", "Highest, lowest and first-to-last close guides. They use the entire series."],
         ["Midpoint", "Mark the price halfway between each candle’s high and low."],
@@ -104,6 +106,18 @@
         });
     }
 
+    function UnusualVolumeText(reading) {
+        const [score, observed, reference, prior, ratio, deviation, priorRatio, confirmation, status] = reading;
+        const volume = (value) => value === null ? "unavailable" :
+            Number.isSafeInteger(value) ? COUNT_FORMAT.format(value) : String(value);
+        const multiple = (value) => value === null ? "unavailable" : NumberText(value, 3) + "×";
+        const summary = score === null ? "unavailable · " + VOLUME_UNAVAILABLE[status] : score.toFixed(3) + " · " + status;
+        return ["Unusual volume: " + summary, "Observed volume: " + volume(observed),
+            "Reference median: " + volume(reference), "Prior median: " + volume(prior), "Volume ratio: " + multiple(ratio),
+            "Relative deviation: " + multiple(deviation), "Prior activity ratio: " + multiple(priorRatio),
+            "Confirmation: " + (confirmation === null ? "unavailable" : NumberText(confirmation, 3))];
+    }
+
     function TooltipFormatter(spec, mode) {
         const timeIndices = new Map(spec.candles.map((candle, index) => [Date.parse(candle.datetime), index]));
         const markers = new Map();
@@ -133,6 +147,8 @@
                 const signed = (value) => value === null ? "unavailable" : (value > 0 ? "+" : "") + value.toFixed(3);
                 lines.push("Bulls/Bears: " + signed(score), "Close path efficiency: " + signed(efficiency),
                     "Body balance: " + signed(body));
+            } else if (mode === "unusual-volume") {
+                lines.push(...UnusualVolumeText(spec[mode][index]));
             } else if (spec.stress) {
                 const [score, volatility, activity] = spec.stress[index];
                 const ratio = (value) => value === null ? "unavailable" : NumberText(value, 2) + "×";
@@ -146,7 +162,8 @@
     function FuzzyAxis(mode, theme) {
         const pressure = mode === "pressure";
         return {id: FUZZY_AXIS, type: "value", gridIndex: 2, min: pressure ? -1 : 0, max: 1,
-            interval: pressure ? 1 : 0.5, name: FUZZY_LABELS[mode], nameLocation: "end", nameGap: 8,
+            interval: pressure ? 1 : 0.5, name: FUZZY_LABELS[mode] + (mode === "unusual-volume" ? " · score" : ""),
+            nameLocation: "end", nameGap: 8,
             nameTextStyle: {color: theme.text, align: "left"},
             axisLabel: {color: theme.muted, fontSize: 10, formatter: (value) => pressure ?
                 ["−1 Bearish", "0 Neutral", "+1 Bullish"][value + 1] : String(value)},
@@ -349,11 +366,11 @@
             return true;
         }
         function Reset() {
-            SetFuzzyMode("stress");
             chart.dispatchAction({type: "restore"});
             zoom = ZoomRange();
             zoomHistory.length = 0;
             inspectedIndex = undefined;
+            SetFuzzyMode("stress", true);
             boxZoom = false;
             chart.dispatchAction({type: "takeGlobalCursor", key: "dataZoomSelect", dataZoomSelectActive: false});
         }
@@ -371,8 +388,8 @@
             const hide = members.every((name) => selected[name] !== false);
             members.forEach((name) => chart.dispatchAction({type: hide ? "legendUnSelect" : "legendSelect", name}));
         }
-        function SetFuzzyMode(mode) {
-            if (!spec.pressure || mode === fuzzyMode) return;
+        function SetFuzzyMode(mode, force = false) {
+            if (!spec.pressure || !Object.hasOwn(FUZZY_LABELS, mode) || !spec[mode] || (!force && mode === fuzzyMode)) return;
             fuzzyMode = mode;
             const label = FUZZY_LABELS[mode];
             chart.setOption({
@@ -476,6 +493,7 @@
             full: () => controller.FullRange(),
             stress: () => {controller.SetFuzzyMode("stress"); return "Market Stress shown.";},
             pressure: () => {controller.SetFuzzyMode("pressure"); return "Bulls/Bears shown.";},
+            "unusual-volume": () => {controller.SetFuzzyMode("unusual-volume"); return "Unusual volume shown.";},
             theme: (button) => {
                 const next = themeName === "dark" ? "light" : "dark";
                 controller.SetTheme(themes[next]);
