@@ -23,6 +23,8 @@ PROFILES = {
     "terminal-png": {"base", "export", "terminal", "terminal-png"},
     "fuzzy": {"base", "fuzzy"},
     "workbench": {"base", "export", "terminal", "terminal-png", "fuzzy"},
+    # Native ConPTY is an explicit installed Windows check, never auto-selected.
+    "windows-conpty": {"windows-conpty"},
     "source": {"base", "export", "terminal"},
 }
 
@@ -54,7 +56,7 @@ def LoadCases(path=INVENTORY):
         raise pytest.UsageError(f"Duplicate acceptance case IDs: {', '.join(duplicates)}")
 
     for case in cases:
-        if case.profile not in {"base", "core", *PROFILE_MODULES} or case.interface not in {"cli", "python", "workbench", "contract"}:
+        if case.profile not in {"base", "core", "windows-conpty", *PROFILE_MODULES} or case.interface not in {"cli", "python", "workbench", "contract"}:
             raise pytest.UsageError(f"Unknown acceptance profile or interface for {case.id}")
 
         if not all((case.id, case.actions, case.inputs, case.expected, case.nodes)):

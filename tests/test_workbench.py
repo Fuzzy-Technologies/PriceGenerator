@@ -13,11 +13,13 @@ from threading import Event
 from time import monotonic
 from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 
 from pricegenerator import streaming
 from pricegenerator.config import GenerationConfig
 from pricegenerator.generation import Generate
+from pricegenerator.io import ReadCSV
 from pricegenerator.workbench import session
 
 
@@ -30,7 +32,7 @@ def _CLI(folder: Path, *arguments: str) -> None:
 
     # Installed-parity subprocesses may use the wheel while the source gate measures checkout files.
     environment = {name: value for name, value in os.environ.items() if not name.startswith("COV_CORE_")}
-    subprocess.run([sys.executable, "-I", "-m", "pricegenerator", *arguments], cwd=folder, env=environment, check=True)
+    subprocess.run([sys.executable, "-I", "-m", "pricegenerator", *arguments], cwd=folder, env=environment, check=True, timeout=30)
 
 
 async def _WaitFor(pilot, observed, *, seconds: float = 10):
@@ -456,6 +458,103 @@ def test_KeyboardPresetRoundTrip(tmp_path, monkeypatch) -> None:
 
 
 @TERMINAL
+def test_FreshSessionPresetAndExportLifecycle(tmp_path, monkeypatch) -> None:
+    """Edit and save through the keyboard, then reopen in a separate Workbench app."""
+
+    from textual.widgets import Input, Select, Static
+
+    from pricegenerator.workbench.app import Workbench
+
+    monkeypatch.chdir(tmp_path)
+    initial = GenerationConfig(horizon=65, timeframe_seconds=60, initial_price=125, volatility=0.025)
+    expected = replace(initial, seed=42, model="regime_v2", rng_engine="pcg64")
+    saved = tmp_path / "scenario.preset.json"
+    broken = tmp_path / "broken.json"
+    broken.write_text('{"horizon":0}', encoding="utf-8")
+    protected = tmp_path / "taken.csv"
+    protected.write_bytes(b"keep existing output\n")
+
+    async def SaveFromFirstSession() -> None:
+        """Change the model, random engine and seed using published keyboard controls."""
+
+        app = Workbench(initial)
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            status = app.query_one("#status", Static)
+            preview = app.query_one("#preview", Static)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            await pilot.press("end", "ctrl+u", "4", "2", *(["tab"] * 4))
+            assert app.focused.id == "model", "Keyboard navigation did not reach the model"
+            await pilot.press("enter", "up", "enter", "tab", "enter", "down", "enter")
+            assert app.query_one("#model", Select).value == expected.model, "Keyboard did not change the regime model"
+            assert app.query_one("#rng-engine", Select).value == "pcg64", "Keyboard did not change Python to PCG64"
+            assert "Stale preview" in preview.render().plain, "Edited inputs left the previous preview marked current"
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            await pilot.press("f5")
+            assert status.render().plain.startswith("Saved preset"), "F5 did not save the edited draft"
+            await pilot.press("ctrl+q")
+
+    async def ReopenAndExportFromSecondSession():
+        """Recover from an invalid preset and blocked output without losing the reopened draft."""
+
+        baseline = GenerationConfig(seed=19, horizon=49)
+        app = Workbench(baseline)
+
+        async with app.run_test(size=(120, 32)) as pilot:
+            status = app.query_one("#status", Static)
+            preview = app.query_one("#preview", Static)
+            preset = app.query_one("#preset", Input)
+            output = app.query_one("#output", Input)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            preset.focus()
+            preset.value = broken.name
+            await pilot.press("f6")
+            assert "horizon must be a positive integer" in status.render().plain, "F6 did not explain the invalid preset"
+            assert app._Configuration(app._Draft()) == baseline, "An invalid preset changed the fresh session's draft"
+
+            preset.value = saved.name
+            await pilot.press("f6")
+            assert app.focused is preset and app._Configuration(app._Draft()) == expected, "Reopen lost focus or preset settings"
+            assert "Stale preview" in preview.render().plain, "Reopen presented the fresh app's old preview as current"
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            refreshed = app._preview.copy()
+            assert len(refreshed) == session.PREVIEW_CANDLES, "The reopened scenario did not keep the preview bound"
+
+            output.value = "taken"
+            await pilot.press("f3")
+            assert "already exists" in status.render().plain, "F3 did not explain the protected destination"
+            assert protected.read_bytes() == b"keep existing output\n" and not (tmp_path / "taken.json").exists(), "Blocked export changed output"
+            output.value = "restored"
+            await pilot.press("f3")
+            await _WaitFor(pilot, lambda: status.render().plain.startswith("Saved restored.csv, restored.json"))
+            await pilot.press("f4")
+            await _WaitFor(pilot, lambda: status.render().plain.startswith("Saved restored.html"))
+            await pilot.press("ctrl+q")
+
+        assert app.return_code == 0, "Ctrl+Q did not close the fresh Workbench session cleanly"
+
+        return refreshed
+
+    asyncio.run(SaveFromFirstSession())
+    assert session.LoadPreset(saved) == expected, "The first session's preset lost model, engine or hidden settings"
+    preview = asyncio.run(ReopenAndExportFromSecondSession())
+    frame = ReadCSV(tmp_path / "restored.csv")
+    manifest = json.loads((tmp_path / "restored.json").read_text(encoding="utf-8"))
+    assert manifest["configuration"] == expected.ToDict(), "The fresh session exported a different configuration"
+    pd.testing.assert_frame_equal(preview, frame.iloc[:session.PREVIEW_CANDLES], check_exact=True)
+    _CLI(tmp_path, "replay", "restored.json", "--output", "replayed.csv")
+    assert (tmp_path / "replayed.csv").read_bytes() == (tmp_path / "restored.csv").read_bytes(), "CLI replay changed the reopened preset's CSV"
+    html = (tmp_path / "restored.html").read_text(encoding="utf-8")
+    packed = re.search(r'<script id="chart-spec" type="application/json">(.*?)</script>', html, re.DOTALL)
+    assert packed is not None and "PriceGeneratorView.Mount" in html, "F4 did not produce an offline packed chart"
+    candles = pd.DataFrame(json.loads(packed[1])["candles"])
+    candles["datetime"] = pd.to_datetime(candles["datetime"], utc=True)
+    pd.testing.assert_frame_equal(candles.loc[:, frame.columns].astype(frame.dtypes.to_dict()), frame, check_exact=True)
+
+
+@TERMINAL
 def test_HiddenPresetChangeInvalidatesPreviewAndConfirmation(tmp_path, monkeypatch) -> None:
     """Disarm the long-run confirmation even when every visible field is unchanged."""
 
@@ -748,6 +847,101 @@ def test_LongWarningProgressAndCancel(tmp_path, monkeypatch) -> None:
 
     finally:
         release.set()
+
+
+@TERMINAL
+def test_StreamBoundaryCancellationAndRetry(tmp_path, monkeypatch) -> None:
+    """Park the real staged stream, cancel with Escape, then repeat the same export."""
+
+    from textual.widgets import Static
+
+    from pricegenerator.workbench import app as terminal
+
+    monkeypatch.chdir(tmp_path)
+    config = GenerationConfig(seed=42, horizon=65, timeframe_seconds=60, rng_engine="pcg64")
+    chunk_size = 11
+    monkeypatch.setattr(terminal, "LONG_RUN", config.horizon)
+    monkeypatch.setattr(session, "CHUNK_SIZE", chunk_size)
+    real_export = streaming.ExportScenario
+    written, release = Event(), Event()
+    observations = []
+    attempted = []
+
+    def ObserveExport(scenario, destination, *, chunk_size, progress):
+        """Record actual writer checkpoints and pause at the first one on the first attempt."""
+
+        attempted.append(scenario)
+        first = len(attempted) == 1
+
+        def Observe(completed, total):
+            """Let the real cooperative progress callback observe cancellation."""
+
+            if first:
+                observations.append((completed, total))
+
+            progress(completed, total)
+
+            if first and completed == chunk_size:
+                written.set()
+                assert release.wait(12), "The test did not release the real staged writer"
+
+        return real_export(scenario, destination, chunk_size=chunk_size, progress=Observe)
+
+    monkeypatch.setattr(streaming, "ExportScenario", ObserveExport)
+
+    async def Check() -> None:
+        """Cancel after a confirmed write and retry from the unchanged draft."""
+
+        app = terminal.Workbench(config)
+
+        async with app.run_test(size=(80, 24)) as pilot:
+            status = app.query_one("#status", Static)
+            await _WaitFor(pilot, lambda: status.render().plain == "Preview ready")
+            await pilot.press("f3")
+            assert "Long run" in status.render().plain and not attempted, "Long run began without confirmation"
+            await pilot.press("f3")
+
+            try:
+                assert await asyncio.to_thread(written.wait, 8), "The real writer did not reach its first chunk"
+                await _WaitFor(pilot, lambda: "11/65 candles" in status.render().plain)
+                assert not list(tmp_path.glob("scenario.*")), "An uncompleted stream published output"
+                await pilot.press("escape")
+                assert "Cancelling export" in status.render().plain, "Escape did not request cancellation"
+
+            finally:
+                release.set()
+
+            await _WaitFor(pilot, lambda: "Export cancelled" in status.render().plain)
+            assert observations == [(11, 65), (22, 65)], "Cancellation was not observed on the next real streaming boundary"
+            assert not list(tmp_path.iterdir()), "The cancelled write leaked a staging or destination file"
+            assert app._Configuration(app._Draft()) == config, "Cancellation changed the draft"
+            await pilot.press("f3", "f3")
+            await _WaitFor(pilot, lambda: status.render().plain.startswith("Saved scenario.csv, scenario.json"))
+            assert attempted == [config, config], "Retry used a different configuration"
+            await pilot.press("ctrl+q")
+
+        assert app.return_code == 0, "Ctrl+Q failed after a successful retry"
+
+    asyncio.run(Check())
+    pd.testing.assert_frame_equal(ReadCSV(tmp_path / "scenario.csv"), Generate(config), check_exact=True)
+
+
+def test_InstalledWorkbenchConPTY(request, tmp_path) -> None:
+    """Require the real installed Windows driver only under its explicit inventory profile."""
+
+    if request.config.getoption("acceptance_profile") != "windows-conpty":
+        pytest.skip("requires the explicit installed Windows ConPTY profile")
+
+    assert os.name == "nt", "The Windows ConPTY acceptance profile requires Windows"
+    script = Path(__file__).resolve().parents[1] / "tools" / "workbench_windows.py"
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("COV_CORE_") and name not in {"PYTHONHOME", "PYTHONPATH"}}
+    environment["PYTHONUTF8"] = "1"
+    result = subprocess.run([sys.executable, "-I", str(script)], cwd=tmp_path, env=environment,
+                            capture_output=True, encoding="utf-8", timeout=120, check=False)
+
+    assert result.returncode == 0, f"Installed ConPTY failed: {result.stdout}\n{result.stderr}"
+    assert "Passed native Windows ConPTY workbench smoke." in result.stdout, "ConPTY did not complete both installed launches"
 
 
 @TERMINAL

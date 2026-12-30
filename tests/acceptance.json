@@ -264,6 +264,50 @@
       ]
     },
     {
+      "id": "workbench.fresh-preset",
+      "interface": "workbench",
+      "profile": "terminal",
+      "actions": ["model change", "engine change", "fresh session reopen", "offline HTML", "public CSV inspection", "CLI replay"],
+      "inputs": "Two fresh headless apps, a hidden-parameter preset edited by keyboard, invalid JSON and an existing destination.",
+      "expected": "The reopened preset preserves every setting. F2 candles match the saved CSV, replay and offline HTML after recovering from invalid input and a blocked destination.",
+      "nodes": [
+        "tests/test_workbench.py::test_FreshSessionPresetAndExportLifecycle"
+      ]
+    },
+    {
+      "id": "workbench.streaming-cancel",
+      "interface": "workbench",
+      "profile": "terminal",
+      "actions": ["streaming cancellation", "successful retry"],
+      "inputs": "A confirmed export using the real CSV writer and a controlled release after its first chunk.",
+      "expected": "Escape is observed at the next actual streaming boundary. Cancellation preserves the draft and removes staging. Retrying publishes the same canonical CSV as the public generator.",
+      "nodes": [
+        "tests/test_workbench.py::test_StreamBoundaryCancellationAndRetry"
+      ]
+    },
+    {
+      "id": "workbench.launch-config",
+      "interface": "workbench",
+      "profile": "terminal",
+      "actions": ["module startup configuration", "engine change"],
+      "inputs": "The Workbench module launcher with a complete preset and the headless Textual driver.",
+      "expected": "The startup engine and preview use the preset. Changing the engine preserves the other settings.",
+      "nodes": [
+        "tests/test_workbench.py::test_JSONConfigPreselectsEngine"
+      ]
+    },
+    {
+      "id": "workbench.windows-conpty",
+      "interface": "workbench",
+      "profile": "windows-conpty",
+      "actions": ["installed module launch", "native Windows ConPTY keyboard smoke", "text fallback"],
+      "inputs": "The installed Windows Workbench launcher through the existing ConPTY driver, with text and NO_COLOR PNG fallback.",
+      "expected": "Both subprocesses refresh, retain focus through resize and quit with Ctrl+Q. The test runs only in the explicit native smoke profile.",
+      "nodes": [
+        "tests/test_workbench.py::test_InstalledWorkbenchConPTY"
+      ]
+    },
+    {
       "id": "workbench.text-preview",
       "interface": "workbench",
       "profile": "terminal",
