@@ -361,6 +361,12 @@ def Main():
     else:
         SmokeInstalledArtifact(arguments.mode)
 
+    if arguments.mode == "core":
+        subprocess.run(
+            [sys.executable, "-I", SOURCE_ROOT / "tests/test_public_python.py", "--installed-version", pricegenerator.__version__],
+            cwd=Path.cwd(), check=True, timeout=180,
+        )
+
     print(json.dumps({"version": pricegenerator.__version__, "python": sys.version.split()[0],
                       "mode": arguments.mode, "package": str(package_path)}))
 
