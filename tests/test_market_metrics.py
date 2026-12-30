@@ -12,7 +12,7 @@ import pytest
 
 from pricegenerator import Generate, GenerationConfig
 from pricegenerator.io import WriteCSV
-from pricegenerator.scenarios import SessionClockSpec, SessionWindow
+from pricegenerator.scenarios import SessionClockSpec, SessionWindow, market_metrics
 from pricegenerator.scenarios.clock import ScenarioClock
 from pricegenerator.scenarios.evaluation_protocol import DateWindow, FiveYearDailyProtocol
 from pricegenerator.scenarios.history import ConstantVolume, ReadPriceHistory, ReadReference, ReferenceDescription
@@ -153,6 +153,49 @@ def test_FittedIidAndBlockPathsStayIndependentOfHoldoutValues(tmp_path):
     fitted_volume = next(result for result in reports[0].ensemble
                          if result.method == "fitted" and result.metric_id == "volume_abs_return_correlation")
     assert fitted_volume.decision.status in {"pass", "fail"}
+
+
+def test_EvaluationRechecksTheFrozenInputsBeforeOpeningHoldout(tmp_path, monkeypatch):
+    """Reject replaced plans, origins and training candles before measuring the holdout."""
+
+    protocol = replace(
+        FiveYearDailyProtocol(), training=DateWindow("2023-08-01", "2024-01-01"),
+        holdout=DateWindow("2024-01-01", "2024-07-01"), minimum_training_rows=120, minimum_holdout_rows=120,
+        seeds=(0,), minimum_evaluable_seeds=1,
+    )
+    training = _Synthetic(tmp_path / "training.csv", protocol.training, 91, 100)
+    prepared = PrepareEvaluation(protocol, training)
+    original_rows = prepared.training.Frame()
+    training._frame.loc[0, ["open", "high", "low", "close"]] *= 1.05
+    pd.testing.assert_frame_equal(prepared.training.Frame(), original_rows)
+
+    def FailIfOpened(*_, **__):
+        """Detect any attempted holdout access through the evaluation gate."""
+
+        pytest.fail("invalid preparation reached holdout validation")
+
+    monkeypatch.setattr(market_metrics, "CheckHoldout", FailIfOpened)
+    last_phase = replace(prepared.fitted.phases[-1], drift_log_return_per_bar=.02)
+    different_plan = replace(prepared.fitted, phases=(*prepared.fitted.phases[:-1], last_phase))
+    with pytest.raises(ValueError, match="fitted configuration changed"):
+        EvaluateHoldout(replace(prepared, fitted=different_plan), None)
+
+    with pytest.raises(ValueError, match="training snapshot or evaluation settings changed"):
+        EvaluateHoldout(replace(prepared, fitted=different_plan,
+                                fitted_configuration_fingerprint=market_metrics._ConfigurationFingerprint(different_plan)), None)
+
+    with pytest.raises(ValueError, match="training snapshot or evaluation settings changed"):
+        EvaluateHoldout(replace(prepared, frozen=replace(prepared.frozen, initial_price=1)), None)
+
+    with pytest.raises(ValueError, match="training snapshot or evaluation settings changed"):
+        EvaluateHoldout(replace(prepared, volume_policy=ConstantVolume(1, "simulated trades")), None)
+
+    with pytest.raises(ValueError, match="evaluation protocol changed"):
+        EvaluateHoldout(replace(prepared, protocol=replace(protocol, seeds=(7,))), None)
+
+    prepared.training._frame.loc[0, ["open", "high", "low", "close"]] *= 1.01
+    with pytest.raises(ValueError, match="training snapshot or evaluation settings changed"):
+        EvaluateHoldout(prepared, None)
 
 
 def test_SameSessionCalendarAndMissingActivityHaveExplicitOutcomes(tmp_path):

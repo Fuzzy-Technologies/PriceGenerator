@@ -24,7 +24,7 @@ from pricegenerator.scenarios.fit import FitScenario
 from pricegenerator.scenarios.history import ConstantVolume, ReferenceHistory
 from pricegenerator.scenarios.profile import _Fingerprint, _LogRatio
 from pricegenerator.scenarios.shape import CompareTurns, ShapeFit, TurnAgreement
-from pricegenerator.scenarios.clock import ClockSpec
+from pricegenerator.scenarios.clock import CalendarFingerprint, ClockSpec, ScenarioClock
 from pricegenerator.streaming import GenerateChunks
 
 
@@ -82,6 +82,7 @@ class PreparedEvaluation:
     fitted: ScenarioSpec
     fitted_configuration_fingerprint: str
     volume_policy: ConstantVolume | None
+    _inputs_fingerprint: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,10 +314,47 @@ def ShufflePath(frame: pd.DataFrame, initial_price: float, *, seed: int,
     return _Candles(path)
 
 
+def _ReferenceSnapshot(history: ReferenceHistory) -> ReferenceHistory:
+    """Detach observed rows and verify that they match their declared calendar."""
+
+    if not isinstance(history, ReferenceHistory):
+        raise TypeError("evaluation requires a validated ReferenceHistory")
+
+    frame = _Candles(history.Frame())
+    if (history.calendar_fingerprint != CalendarFingerprint(history.clock)
+            or history.volume_available != ("volume" in frame.columns)):
+        raise ValueError("reference calendar or observed volume no longer matches its provenance")
+
+    ScenarioClock(history.clock, len(frame)).CheckTimestamps(pd.DatetimeIndex(frame["datetime"]))
+
+    return replace(history, _frame=frame)
+
+
+def _ConfigurationFingerprint(specification: ScenarioSpec) -> str:
+    """Identify the full fitted generation configuration independently of an evaluation path."""
+
+    encoded = json.dumps(specification.ToDict(), ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    return sha256(encoded.encode("ascii")).hexdigest()
+
+
+def _InputsFingerprint(frozen: FrozenTraining, training: ReferenceHistory, fitted_fingerprint: str,
+                       volume_policy: ConstantVolume | None) -> str:
+    """Bind the actual training values and every control used to generate baselines."""
+
+    inputs = {"frozen": asdict(frozen), "observed_training": _Fingerprint(training.Frame(), training.volume_available),
+              "training_calendar": training.calendar_fingerprint, "fitted_configuration": fitted_fingerprint,
+              "volume_policy": None if volume_policy is None else asdict(volume_policy)}
+    encoded = json.dumps(inputs, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    return sha256(b"pricegenerator-prepared-evaluation-v1\n" + encoded.encode("ascii")).hexdigest()
+
+
 def PrepareEvaluation(protocol: EvaluationProtocol, training: ReferenceHistory, *,
                       volume_policy: ConstantVolume | None = None) -> PreparedEvaluation:
     """Freeze and fit a training snapshot before any evaluation series is supplied."""
 
+    training = _ReferenceSnapshot(training)
     frozen = FreezeTraining(protocol, training)
 
     if volume_policy is not None:
@@ -331,10 +369,10 @@ def PrepareEvaluation(protocol: EvaluationProtocol, training: ReferenceHistory, 
     if not isinstance(fitted, ScenarioSpec):
         raise TypeError("statistical fitting did not produce a scenario specification")
 
-    encoded = json.dumps(fitted.ToDict(), ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    fingerprint = sha256(encoded.encode("ascii")).hexdigest()
+    fingerprint = _ConfigurationFingerprint(fitted)
+    inputs = _InputsFingerprint(frozen, training, fingerprint, volume_policy)
 
-    return PreparedEvaluation(protocol, frozen, training, fitted, fingerprint, volume_policy)
+    return PreparedEvaluation(protocol, frozen, training, fitted, fingerprint, volume_policy, inputs)
 
 
 def _FittedPath(prepared: PreparedEvaluation, seed: int, clock: ClockSpec, length: int) -> pd.DataFrame:
@@ -387,7 +425,24 @@ def _Run(method: str, seed: int, protocol: EvaluationProtocol, reference: tuple[
 def EvaluateHoldout(prepared: PreparedEvaluation, holdout: ReferenceHistory) -> StatisticalEvaluation:
     """Run every declared seed on one schedule using independent training-based inputs."""
 
+    if type(prepared) is not PreparedEvaluation or type(prepared.fitted) is not ScenarioSpec:
+        raise TypeError("evaluation requires a frozen training fit from PrepareEvaluation")
+
     protocol = prepared.protocol
+    if protocol.Fingerprint() != prepared.frozen.protocol_fingerprint:
+        raise ValueError("the evaluation protocol changed after training was frozen")
+
+    training = _ReferenceSnapshot(prepared.training)
+    frozen = FreezeTraining(protocol, training)
+    fingerprint = _ConfigurationFingerprint(prepared.fitted)
+    if fingerprint != prepared.fitted_configuration_fingerprint:
+        raise ValueError("the fitted configuration changed after training was frozen")
+
+    if frozen != prepared.frozen or _InputsFingerprint(frozen, training, fingerprint, prepared.volume_policy) != prepared._inputs_fingerprint:
+        raise ValueError("the training snapshot or evaluation settings changed after training was frozen")
+
+    prepared = replace(prepared, training=training)
+    holdout = _ReferenceSnapshot(holdout)
     data = CheckHoldout(protocol, prepared.frozen, holdout)
     timestamps = data["datetime"]
     length, clock = len(data), holdout.clock
