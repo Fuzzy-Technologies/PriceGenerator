@@ -2,20 +2,26 @@
 
 from argparse import ArgumentParser
 from dataclasses import asdict, replace
+from functools import lru_cache
 from hashlib import sha256
 import json
 from math import isfinite
 from pathlib import Path
 from statistics import mean
 
-from measure_fuzzy_holdout import _Candidate, _Covered, _Differences, _Summarize
-from pricegenerator.scenarios.fuzzy_targets import PhaseTargets
+import pandas as pd
+
+from measure_fuzzy_holdout import PathMetrics, _Candidate, _Covered, _Differences, _Summarize
+from pricegenerator.scenario import Fingerprint
+from pricegenerator.scenarios.fuzzy_targets import PhaseTarget, PhaseTargets, WindowScore, _Objective, _SCORE_BOUNDS
 from pricegenerator.scenarios.fuzzy_trials import ControlBound, ControlChange
 from pricegenerator.scenarios.plan import CompileScenario
 from pricegenerator.scenarios.spec import ScenarioSpec
+from pricegenerator.streaming import GenerateChunks
 
 
 _PROTOCOL = Path(__file__).with_name("fuzzy-holdout-protocol-v1.json")
+_PROTOCOL_SHA256 = "3bfd44090b095a5c06c1506ea84e7880fb1763fce89b7937b429f6b309539a0d"
 _WINDOW_COUNTS = ("eligible_bars", "warmup_bars", "zero_baseline_bars", "nonfinite_bars", "missing_bars", "unclosed_bars")
 
 
@@ -59,14 +65,14 @@ def _Count(record: dict, key: str) -> int:
     return value
 
 
-def _CheckWindow(window: dict, phase_start: int, phase_end: int, observed: int, completed: int) -> bool:
-    """Check that eligible and excluded bars partition the target's full window."""
+def _CheckWindow(window: dict, phase_start: int, phase_end: int, observed: int, completed: int) -> WindowScore:
+    """Check the counts and classify the saved observation against its declared band."""
 
     start, end = (_Count(window, key) for key in ("start_bar", "end_bar"))
     counts = {key: _Count(window, key) for key in _WINDOW_COUNTS}
-    target = window["target"]
+    target = PhaseTarget(**window["target"])
     span = end - start
-    _Require(start == phase_start + _Count(target, "start_bar") and end == phase_start + _Count(target, "end_bar")
+    _Require(start == phase_start + target.start_bar and end == phase_start + target.end_bar
              and end <= phase_end, "target window span differs from its declared phase window")
     _Require(span > 0 and sum(counts.values()) == span, "target window bar counts do not match its span")
     closed_end = min(end, completed)
@@ -77,21 +83,26 @@ def _CheckWindow(window: dict, phase_start: int, phase_end: int, observed: int, 
     eligible = counts["eligible_bars"]
     coverage = window["coverage"]
     _Require(type(coverage) in (float, int) and coverage == eligible / span, "target window coverage does not match eligible bars")
-    minimum = _Count(target, "minimum_eligible")
-    _Require(0 < minimum <= span, "target window minimum eligible count is outside its span")
     status = window["status"]
     _Require(status in ("met", "missed", "unassessable"), "unknown target window status")
+    measure, residual = window["observed"], window["residual"]
+    assessable = target.operation == "mean_band" and eligible >= target.minimum_eligible and not missing and not unclosed
 
     if status == "unassessable":
-        _Require(window["observed"] is None and window["residual"] is None, "unassessable target window has a measurement")
+        _Require(measure is None and residual is None and not assessable,
+                 "unassessable target window has a measurement or sufficient eligible bars")
 
-        return False
+    else:
+        _Require(assessable, "assessed target window has insufficient eligible bars")
+        _Require(type(measure) in (float, int) and type(residual) in (float, int),
+                 "assessed target window is missing a numeric measurement")
+        low, high = _SCORE_BOUNDS[target.metric]
+        _Require(low <= measure <= high, "target observation is outside its metric range")
+        expected = measure - min(max(measure, target.minimum - target.tolerance), target.maximum + target.tolerance)
+        _Require(residual == expected and status == ("met" if expected == 0 else "missed"),
+                 "target window residual or status differs from its observation")
 
-    _Require(eligible >= minimum and not missing and not unclosed, "assessed target window has insufficient eligible bars")
-    _Require(type(window["observed"]) in (float, int) and type(window["residual"]) in (float, int),
-             "assessed target window is missing a numeric measurement")
-
-    return True
+    return WindowScore(**(window | {"target": target}))
 
 
 def _CheckScore(score: dict) -> None:
@@ -99,22 +110,29 @@ def _CheckScore(score: dict) -> None:
 
     observed = _Count(score, "observed_bars")
     completed = _Count(score, "completed_bars")
-    phase_end = total = assessed = 0
+    phase_end = 0
+    windows = []
 
     for index, phase in enumerate(score["phases"]):
         start = _Count(phase, "start_bar")
         end = _Count(phase, "end_bar")
         _Require(_Count(phase, "phase") == index and start == phase_end and end > start, "invalid scored phase range")
-        windows = phase["windows"]
-        total += len(windows)
-        assessed += sum(_CheckWindow(window, start, end, observed, completed) for window in windows)
+        scored = tuple(_CheckWindow(window, start, end, observed, completed) for window in phase["windows"])
+        _Require(all(window.target.phase == index for window in scored), "target window points to a different phase")
+        expected = _Objective(scored)
+        _Require(type(phase["objective"]) is type(expected) and phase["objective"] == expected,
+                 "phase objective does not match weighted window residuals")
+        windows.extend(scored)
         phase_end = end
 
     _Require(max(observed, completed) <= phase_end and (score["as_of"] is not None or observed == completed),
              "scored path counts do not match its closed observation range")
-    _Require(_Count(score, "total_windows") == total > 0 and _Count(score, "assessed_windows") == assessed,
+    assessed = sum(window.residual is not None for window in windows)
+    _Require(_Count(score, "total_windows") == len(windows) > 0 and _Count(score, "assessed_windows") == assessed,
              "score window counts do not match its target results")
-    _Require((score["objective"] is None) == (assessed != total), "score objective availability does not match assessed windows")
+    expected = _Objective(tuple(windows))
+    _Require(type(score["objective"]) is type(expected) and score["objective"] == expected,
+             "path objective does not match weighted window residuals")
 
 
 def _CheckCounts(record: object) -> None:
@@ -134,6 +152,41 @@ def _CheckCounts(record: object) -> None:
 
         for child in record.values():
             _CheckCounts(child)
+
+
+def _MetricBytes(metrics: dict) -> str:
+    """Compare measurements without equating booleans, integers and floats."""
+
+    return json.dumps(metrics, sort_keys=True, allow_nan=False, separators=(",", ":"))
+
+
+@lru_cache(maxsize=64)
+def _Recreate(spec: ScenarioSpec, chunk_size: int) -> tuple[str, str, str]:
+    """Cache exact core evidence across checks of the same frozen path."""
+
+    plan = CompileScenario(spec)
+    data = pd.concat(GenerateChunks(plan, chunk_size=chunk_size), ignore_index=True)
+
+    return plan.fingerprint, Fingerprint(data), _MetricBytes(PathMetrics(spec, data))
+
+
+def _CheckPath(record: dict, spec: ScenarioSpec, chunk_size: int, label: str, *, tuning: bool = False) -> None:
+    """Bind the saved records to the generated candles and their core metrics."""
+
+    plan_fingerprint, data_fingerprint, metrics = _Recreate(spec, chunk_size)
+    field = "output_fingerprint" if tuning else "data_fingerprint"
+    _Require(record["plan_fingerprint"] == plan_fingerprint, f"{label} plan differs at seed {spec.seed}")
+    _Require(record[field] == data_fingerprint, f"{label} candle fingerprint differs from regeneration at seed {spec.seed}")
+
+    if not tuning:
+        _Require(_MetricBytes(record["paths"]) == metrics, f"{label} path metrics differ from regeneration at seed {spec.seed}")
+
+    score = record["score"]
+
+    if score is not None:
+        intervals = tuple((phase["start_bar"], phase["end_bar"]) for phase in score["phases"])
+        _Require(score["as_of"] is None and score["observed_bars"] == score["completed_bars"] == spec.horizon
+                 and intervals == spec.PhaseIntervals(), f"{label} score does not describe the complete path at seed {spec.seed}")
 
 
 def _Tuning(protocol: dict, baseline: ScenarioSpec, selected: ScenarioSpec, evidence: dict) -> list[dict]:
@@ -168,11 +221,11 @@ def _Tuning(protocol: dict, baseline: ScenarioSpec, selected: ScenarioSpec, evid
             if score is not None:
                 scored_windows = [window["target"] for phase in score["phases"] for window in phase["windows"]]
                 _Require(scored_windows == expected_windows, "tuning scored windows differ from the frozen targets")
+                path = replace(spec_by_trial[name], seed=seed)
+                _CheckPath(row, path, protocol["execution"]["chunk_size"], f"tuning trial {name}", tuning=True)
 
             assessed = row["status"] == "assessed" and _Covered(score, tuning["minimum_coverage_per_window"])
             if assessed:
-                expected = CompileScenario(replace(spec_by_trial[name], seed=seed)).fingerprint
-                _Require(row["plan_fingerprint"] == expected, "assessed tuning candidate plan differs")
                 losses[name].append(score["objective"])
 
     minimum = len(records) if tuning["require_all_seeds"] else 1
@@ -209,8 +262,8 @@ def _Holdout(protocol: dict, baseline: ScenarioSpec, selected: ScenarioSpec, evi
         pair = []
         for label, spec in (("baseline", baseline), ("selected", selected)):
             record = entry[label]
-            expected = CompileScenario(replace(spec, seed=entry["seed"])).fingerprint
-            _Require(record["plan_fingerprint"] == expected, f"held-out {label} plan differs")
+            path = replace(spec, seed=entry["seed"])
+            _CheckPath(record, path, protocol["execution"]["chunk_size"], f"held-out {label}")
             assessed = _Covered(record["score"], rules["minimum_coverage_per_window"])
             _Require(assessed == (record["status"] == "assessed"), "held-out coverage and status disagree")
             pair.append(assessed)
@@ -257,6 +310,8 @@ def Review(protocol_bytes: bytes, selection_bytes: bytes, selected_bytes: bytes,
            current_draft: bytes | None = None) -> dict:
     """Inspect approved evidence inputs without changing a draft or writing an artifact."""
 
+    digest = sha256(protocol_bytes).hexdigest()
+    _Require(digest == _PROTOCOL_SHA256, "expected the original frozen holdout protocol")
     protocol = _Read(protocol_bytes, "fuzzy_wave_holdout_protocol")
     selection = _Read(selection_bytes, "fuzzy_wave_selection")
     holdout = _Read(holdout_bytes, "fuzzy_wave_holdout")
@@ -264,7 +319,6 @@ def Review(protocol_bytes: bytes, selection_bytes: bytes, selected_bytes: bytes,
     _CheckCounts(holdout)
     baseline = ScenarioSpec.FromDict(protocol["baseline"])
     selected = ScenarioSpec.FromDict(_Read(selected_bytes, "scenario"))
-    digest = sha256(protocol_bytes).hexdigest()
     _Require(selection["protocol_sha256"] == holdout["protocol_sha256"] == digest, "protocol fingerprint differs")
     _Require(selection["selected_sha256"] == sha256(selected_bytes).hexdigest(), "frozen portable scenario bytes differ")
     plan_fingerprint = CompileScenario(selected).fingerprint
@@ -329,6 +383,35 @@ def _Exercise(inputs: tuple[bytes, ...], report: dict) -> list[str]:
     tuning_score = short_tuning["selection"]["records"][0]["trace"]["trials"][0]["score"]
     tuning_score["assessed_windows"] = 1
     too_few_windows = json.dumps(short_tuning).encode()
+    misplaced = _Read(holdout, "fuzzy_wave_holdout")
+    first = misplaced["records"][0]
+    seed = first["seed"]
+    paths = first["selected"]["paths"]
+    original_drawdown = paths["drawdown"]
+    paths["drawdown"] = first["baseline"]["paths"]["drawdown"]
+    wrong_risk = json.dumps(misplaced).encode()
+    paths["drawdown"] = original_drawdown
+    first["selected"]["data_fingerprint"] = first["baseline"]["data_fingerprint"]
+    wrong_data = json.dumps(misplaced).encode()
+    mismeasured = _Read(holdout, "fuzzy_wave_holdout")
+    score = mismeasured["records"][0]["selected"]["score"]
+    window = score["phases"][0]["windows"][0]
+    upper = window["target"]["maximum"] + window["target"]["tolerance"]
+    window["observed"] = (upper + 1) / 2
+    wrong_status = json.dumps(mismeasured).encode()
+    window.update(status="missed", residual=window["observed"] - upper)
+    wrong_phase_objective = json.dumps(mismeasured).encode()
+    wrong_aggregate = _Read(holdout, "fuzzy_wave_holdout")
+    wrong_aggregate["records"][0]["selected"]["score"]["objective"] += .1
+    wrong_path_objective = json.dumps(wrong_aggregate).encode()
+    tuning_identity = _Read(selection, "fuzzy_wave_selection")
+    tuning_entry = tuning_identity["selection"]["records"][0]
+    tuning_entry["trace"]["trials"][0]["output_fingerprint"] = "0" * 64
+    wrong_tuning_data = json.dumps(tuning_identity).encode()
+    adjusted_protocol = protocol + b"\n"
+    adjusted_digest = sha256(adjusted_protocol).hexdigest()
+    adjusted_selection = json.dumps(_Read(selection, "fuzzy_wave_selection") | {"protocol_sha256": adjusted_digest}).encode()
+    adjusted_holdout = json.dumps(_Read(holdout, "fuzzy_wave_holdout") | {"protocol_sha256": adjusted_digest}).encode()
     holdout_cases = (
         (ambiguous, "duplicate evidence key: gates"),
         (nested, "duplicate evidence key: coverage"),
@@ -337,6 +420,11 @@ def _Exercise(inputs: tuple[bytes, ...], report: dict) -> list[str]:
         (impossible_coverage, "target window coverage does not match eligible bars"),
         (negative_count, "invalid evidence count: missing_bars"),
         (insufficient_count, "assessed target window has insufficient eligible bars"),
+        (wrong_risk, f"held-out selected path metrics differ from regeneration at seed {seed}"),
+        (wrong_data, f"held-out selected candle fingerprint differs from regeneration at seed {seed}"),
+        (wrong_status, "target window residual or status differs from its observation"),
+        (wrong_phase_objective, "phase objective does not match weighted window residuals"),
+        (wrong_path_objective, "path objective does not match weighted window residuals"),
     )
     cases = (
         (inputs[:2] + (selected + b"\n", holdout), "frozen portable scenario bytes differ"),
@@ -345,6 +433,9 @@ def _Exercise(inputs: tuple[bytes, ...], report: dict) -> list[str]:
         ((protocol, bad_baseline, selected, holdout), "tuning baseline changed"),
         (inputs[:3] + (missing_path,), "held-out seed partition mismatch"),
         ((protocol, too_few_windows, selected, holdout), "score window counts do not match its target results"),
+        ((protocol, wrong_tuning_data, selected, holdout),
+         f"tuning trial baseline candle fingerprint differs from regeneration at seed {tuning_entry['seed']}"),
+        ((adjusted_protocol, adjusted_selection, selected, adjusted_holdout), "expected the original frozen holdout protocol"),
         *((inputs[:3] + (data,), reason) for data, reason in holdout_cases),
     )
     for evidence, reason in cases:

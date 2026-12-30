@@ -11,8 +11,11 @@ experiment controls out of the PriceGenerator CLI and Workbench at both
 and use the existing preset, export and replay commands.
 
 The offline reviewer reads the evidence files from the original experiment,
-rebuilds the baseline and candidate plan identities, and recomputes the
-preregistered decision from the matched paths. It prints a detached comparison
+regenerates the matched candle paths, verifies their fingerprints and
+recalculates the price and volume metrics. It checks the saved fuzzy
+observations against the frozen target bands and recomputes their weighted
+objectives. Fuzzy inference runs when the experiment produces those observations.
+The reviewer checks the preregistered decision and prints a detached comparison
 with candidate edits, coverage, missed or unavailable windows by phase, and
 failed gates. On the example from calm through recovery, the candidate still
 missed two calm windows, eleven rising-stress windows, thirteen sell-off
@@ -31,8 +34,9 @@ python docs/evidence/review_fuzzy_holdout.py "$EVIDENCE_DIR" \
 A different draft is reported without modification. The command prints to
 standard output and leaves the draft, experiment records and existing files
 in place. The regression check exercises the actual deferral and rejects
-altered preset bytes, a switched baseline, an omitted holdout path, rewritten
-risk gates and a conflicting decision. There is no apply or publish action.
+altered protocol or preset bytes, a switched baseline, an omitted holdout
+path, inconsistent path metrics or fuzzy objectives and a conflicting decision.
+There is no apply or publish action.
 
 The portable scenario and run manifest in the evidence directory are for
 research reproduction. The [installed dependency check](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/306)
