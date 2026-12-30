@@ -783,11 +783,15 @@ class WaveLayoutTrial(App[None]):
     """
     _START = "2026-01-03T05:30:00.123456+05:30"
 
-    def __init__(self, layout: str, *, spec: ScenarioSpec | None = None) -> None:
+    def __init__(self, layout: str = "auto", *, spec: ScenarioSpec | None = None) -> None:
         """Use the selected layout and the supplied preset or standard example."""
 
         super().__init__()
-        self._layout = layout
+        if layout not in ("auto", "compact", "split"):
+            raise ValueError("wave layout must be auto, compact or split")
+
+        self._automatic_layout = layout == "auto"
+        self._layout = "compact" if self._automatic_layout else layout
         self._example_clock = RegularClockSpec(datetime.fromisoformat(self._START), 60)
         initial = spec if spec is not None else ScenarioSpec(
             tuple(PhaseSpec(bars, drift_log_return_per_bar=drift) for bars, drift in (
@@ -828,9 +832,9 @@ class WaveLayoutTrial(App[None]):
         self.action_preview()
 
     def on_resize(self, _event: events.Resize) -> None:
-        """Reflow the current state without replacing widgets or preview rows."""
+        """Reflow after Textual updates the app size for this resize event."""
 
-        self._ApplyLayout()
+        self.call_after_refresh(self._ApplyLayout)
 
     def on_list_view_highlighted(self, _event: ListView.Highlighted) -> None:
         """Describe the selected phase without requesting another preview."""
@@ -1006,6 +1010,7 @@ class WaveLayoutTrial(App[None]):
     def action_change_layout(self) -> None:
         """Toggle compact and split views with the same keyboard selection."""
 
+        self._automatic_layout = False
         self._layout = "split" if self._layout == "compact" else "compact"
         self._ApplyLayout()
 
@@ -1028,10 +1033,14 @@ class WaveLayoutTrial(App[None]):
     def _ApplyLayout(self) -> None:
         """Set geometry before measuring the text chart after layout settles."""
 
+        if self._automatic_layout:
+            # At 100 columns the split pane still fits all 48 preview candles.
+            self._layout = "split" if self.size.width >= 100 else "compact"
+
         body = self.query_one("#trial-body", Container)
         body.set_class(self._layout == "split", "split")
         body.set_class(self.size.width >= 100, "wide")
-        self.query_one("#trial-title", Static).update(f"PriceGenerator · Wave layout trial · {self._layout.title()}")
+        self.query_one("#trial-title", Static).update(f"PriceGenerator · Wave editor · {self._layout.title()}")
         spec = self._draft.Snapshot().spec
         clock = spec.clock
         start = clock.start if isinstance(clock, RegularClockSpec) else clock.windows[0].start

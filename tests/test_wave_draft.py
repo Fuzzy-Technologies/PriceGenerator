@@ -212,3 +212,37 @@ def test_KeyboardEditorPastesMovesAndReopensWithoutLosingFocus(tmp_path):
             assert app.focused.id == "trial-preview" and app._draft.Snapshot().spec == saved, "Undo did not restore the prior keyboard focus"
 
     asyncio.run(Check())
+
+
+def test_AutoLayoutFollowsWidthUntilManualChoice():
+    """Keep the editor position and revision through automatic and explicit reflow."""
+
+    pytest.importorskip("textual")
+    from pricegenerator.workbench.app import WaveLayoutTrial
+
+    async def Check():
+        """Exercise the threshold itself and both supported terminal sizes."""
+
+        async with WaveLayoutTrial().run_test(size=(80, 24)) as pilot:
+            app = pilot.app
+            await pilot.press("down")
+            snapshot = app._draft.Snapshot()
+            assert app._layout == "compact" and snapshot.selected == 1
+
+            for width, expected in ((100, "split"), (99, "compact"), (120, "split")):
+                await pilot.resize_terminal(width, 32)
+                await pilot.pause()
+                assert app._layout == expected
+                assert app._draft.Snapshot() == snapshot
+                assert app.focused.id == "trial-phase-list"
+
+            await pilot.press("f7")
+            assert app._layout == "compact"
+            await pilot.resize_terminal(80, 24)
+            await pilot.resize_terminal(120, 32)
+            await pilot.pause()
+            assert app._layout == "compact" and app._draft.Snapshot() == snapshot
+            await pilot.press("f7")
+            assert app._layout == "split"
+
+    asyncio.run(Check())

@@ -25,11 +25,9 @@ def Main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, help="Read initial settings from a JSON scenario preset.")
     parser.add_argument("--preview", choices=("text", "png"), default="text", help="Select the workbench preview format.")
-    parser.add_argument("--wave-layout", choices=("compact", "split"), help="Open the wave editor in the chosen layout.")
+    parser.add_argument("--wave-layout", nargs="?", const="auto", choices=("auto", "compact", "split"),
+                        help="Open the wave editor. Auto follows terminal width until F7 selects a layout.")
     arguments = parser.parse_args()
-
-    if arguments.wave_layout and arguments.preview != "text":
-        parser.error("The wave editor uses text preview.")
 
     if find_spec("textual") is None:
         extra = "terminal-png" if arguments.preview == "png" else "terminal"
@@ -47,8 +45,11 @@ def Main() -> None:
     if arguments.wave_layout and isinstance(config, GenerationConfig):
         parser.error("The wave editor requires a wave scenario preset.")
 
-    if not arguments.wave_layout and isinstance(config, ScenarioSpec):
-        parser.error("Choose --wave-layout compact or split to open a wave scenario preset.")
+    if isinstance(config, ScenarioSpec) and not arguments.wave_layout:
+        arguments.wave_layout = "auto"
+
+    if arguments.wave_layout and arguments.preview != "text":
+        parser.error("The wave editor uses text preview.")
 
     # Windows needs a loopback wakeup socket when initializing its event loop.
     with closing(asyncio.SelectorEventLoop()) as loop:
