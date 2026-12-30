@@ -76,19 +76,23 @@ def test_MultiHorizonTailMeasuresAndGeometryHaveIndependentOracles():
     assert drawdown["close_move_20_p05"].value is None and drawdown["close_move_20_p05"].count == 0
 
 
-def test_ShuffledJointObservationsDestroyClusteredVolatilityButKeepMarginals():
+@pytest.mark.parametrize("unit", ("us", "ns"))
+def test_ShuffledJointObservationsDestroyClusteredVolatilityButKeepMarginals(unit):
     """Exercise an order-breaking control on deliberate absolute-return clusters."""
 
     sizes = np.repeat([.002, .05, .002, .05], 60)
     steps = sizes * np.resize([1.0, -1.0], len(sizes))
     source = _Candles(100 * np.exp(np.cumsum(steps)))
+    timestamps = pd.date_range("2026-01-01", periods=len(source), freq="D", tz="UTC", unit=unit)
+    source["datetime"] = timestamps + pd.Timedelta(1, unit=unit)
+    expected = source["datetime"].dt.as_unit("ns")
     protocol = FiveYearDailyProtocol()
     shuffled = ShufflePath(source, 100, seed=7)
     reference = MeasureStatistics(source, protocol)
     control = MeasureStatistics(shuffled, protocol)
     compared = {item.reference.id: item for item in CompareStatistics(protocol, reference, control, comparable_volume=True)}
 
-    assert shuffled["datetime"].equals(source["datetime"])
+    pd.testing.assert_series_equal(shuffled["datetime"], expected, check_exact=True)
     assert sorted(shuffled["volume"]) == sorted(source["volume"])
     assert compared["body_log_std"].decision.status == "pass"
     assert compared["body_log_std"].decision.error < 1e-12
