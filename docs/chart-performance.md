@@ -232,3 +232,98 @@ For the arithmetic fixture at both sizes, SHA-256 matched for the chart spec,
 SVG, PNG, JPEG, HTML and the Canvas PNG. Visible price and volume counts
 matched after every Canvas action. The comparison used resvg-py 0.5.0,
 Pillow 12.0.0, Node 24.22.1, ECharts 6.1.0 and native Canvas 0.1.100.
+
+## Offline browser study
+
+The browser cost study uses prefixes of the #291 synthetic minute history and
+its source-aligned SMA20. It compares ordinary HTML at 25,000 candles with
+multiscale HTML at 25,000, 250,000 and 1,000,000 candles. Each case opens in
+three fresh offline profiles. The final profile measures 12 zooms, pans,
+resizes, resets and PNG downloads. Native Windows results require a separate
+run.
+
+The predefined budgets are 90 MiB per HTML file, 90 seconds to prepare and
+write HTML, 6 seconds from local navigation to a usable paint and 350 MiB of
+live JavaScript heap plus backing storage. The p95 targets are 120 ms for
+zoom and pan, 250 ms for resize and reset, and 1,000 ms for a completed PNG
+download. The timings include browser and automation scheduling. Raw JSON
+keeps the load stages, all samples, browser/OS/hardware identity and budget
+misses. Optional fuzzy overlays are outside this comparison.
+
+### Linux measurements
+
+The host ran Linux 6.18.64, Headless Chromium 158.0.8127.0 and Node 24.24.0 on
+an AMD EPYC 9V74 with nine visible logical CPUs. These are local file runs at
+1,320 × 1,000, alternating with 960 × 900 in the resize test. The browser
+memory column is the highest live sample at first usable paint across
+three profiles. With 12 interactions per action, the nearest-rank p95 is
+the slowest sample.
+
+| Renderer / rows        | Source MiB | HTML MiB | Create s | Usable s  | Live MiB | Zoom ms | Pan ms | Resize ms | Reset ms | PNG ms |
+| ---------------------- | ---------: | -------: | -------: | --------- | -------: | ------: | -----: | --------: | -------: | -----: |
+| Ordinary / 25,000      | 1.34       | 4.96     | 1.28     | 4.54–6.46 | 50.39    | 696     | 183    | 610       | 1,139    | 7,241  |
+| Multiscale / 25,000    | 1.34       | 2.56     | 1.24     | 0.72–1.00 | 18.47    | 220     | 227    | 463       | 753      | 6,607  |
+| Multiscale / 250,000   | 13.35      | 18.58    | 9.37     | 2.51–4.66 | 46.45    | 1,154   | 265    | 536       | 565      | 5,670  |
+| Multiscale / 1,000,000 | 53.41      | 71.98    | 40.44    | 3.71–5.15 | 68.70    | 209     | 370    | 607       | 2,007    | 3,960  |
+
+At one million rows the file response ended at 1.75–2.31 s. Native base64
+decoding took 0.13–0.23 s within 0.21–1.07 s of packed-source preparation.
+ECharts mount took 0.36–1.10 s. Python peaked at 844 MiB RSS while creating
+that HTML, measured separately from browser memory. Every case met the
+file size, creation time and live browser memory budgets. One ordinary
+25,000-row load exceeded the usable-paint budget. Every case missed all
+five action budgets. The ordinary export and bounded opt-in view both
+passed the offline data and PNG checks.
+
+This study times browser navigation, decoding, first usable Canvas paint and
+interaction separately. The #291 native Node benchmark measured bounded
+reduction, option replacement and raster flush. Its peak RSS describes the
+Node process, while the browser study samples live renderer JS memory via
+CDP. Read each with its own measurement boundary. Scenario generation,
+streamed CSV and bounded terminal preview costs are measured separately in
+[#289](https://github.com/Fuzzy-Technologies/PriceGenerator/issues/289).
+
+The Workbench keeps the 25,000-candle HTML export limit. The opt-in
+multiscale renderer has its own one-million-row and 64 MiB packed-source
+limits. **Reduce groups** is available for slower browsing and oversized
+inputs produce the announced exact tail. Timing results from one browser
+host leave those limits unchanged.
+
+### Windows reproduction
+
+Use a development checkout with its locked Python dependencies, Node 24 and
+an installed Chromium browser. In PowerShell, set `$browser` to the Edge or
+Chrome executable. This command creates artifacts in a new local directory
+and runs each case under disposable browser profiles.
+
+```powershell
+$python = (Resolve-Path .\.venv\Scripts\python.exe).Path
+$browser = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+$out = Join-Path $env:TEMP ('pricegenerator-browser-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $out | Out-Null
+npm install --ignore-scripts --no-audit --no-fund --prefix "$out\node" puppeteer-core@26.3.0
+if ($LASTEXITCODE) { throw 'Browser harness installation failed' }
+& $python -m tools.browser_costs $out --rows 1000000
+if ($LASTEXITCODE) { throw 'Million-row fixture creation failed' }
+$source = Join-Path $out 'source.bin'
+& $python -m tools.browser_costs $out --rows 25000 --mode ordinary --source $source
+if ($LASTEXITCODE) { throw 'Ordinary fixture creation failed' }
+foreach ($count in 25000,250000) {
+    & $python -m tools.browser_costs $out --rows $count --source $source
+    if ($LASTEXITCODE) { throw 'Multiscale fixture creation failed' }
+}
+& $python -m tools.browser_costs $out --check-workbench
+if ($LASTEXITCODE) { throw 'Workbench publication verification failed' }
+foreach ($case in 'ordinary-25000','multiscale-25000','multiscale-250000','multiscale-1000000') {
+    node tools/browser_costs.cjs "$out\$case.json" --deps "$out\node" --browser $browser
+    if ($LASTEXITCODE) { throw "Browser functional check failed: $case" }
+}
+```
+
+Keep the `*-browser.json` and `workbench-failures.json` files with the
+screenshots and PNG output. `budgetMisses` lists performance misses separately
+from functional failures. The harness checks the initial view and then the
+original 250 prices, volumes and SMA readings after zoom and pan. Cancellation
+and a concurrent writer are exercised through the ordinary Workbench export
+path. The browser also denies a new download and checks the earlier PNG
+digest.

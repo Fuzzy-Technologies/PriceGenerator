@@ -42,6 +42,8 @@ The experimental offline HTML view opens with `chart candles.csv --multiscale` o
 
 **Reduce groups** lowers the live view to 128 groups and keeps the selected time window.
 
+In the Linux browser study, the 25,000-candle multiscale file became usable in 0.72–1.00 s across three fresh profiles. The ordinary file took 4.54–6.46 s on the same host. Both modes missed interaction latency targets. The Workbench limit stays at 25,000 candles. [Browser protocol and Windows reproduction](../../../chart-performance.md#offline-browser-study).
+
 An offline study uses up to 1,000 buckets per view. Each bucket preserves the first open, highest high, lowest low, final close and sum of whole activity counts. Its SMA 20 is the last source reading, including warmup gaps. Zooming to 250 candles restores the original samples.
 
 On Linux with AMD EPYC 9V74, a 1,280 × 720 ECharts Canvas redraw took a median 80.32 ms for the overview and 32.41 ms for the zoom across five measured passes after warmup. These times include aggregation, option replacement and raster flush in Node. Browser loading and gestures are outside the measurement. The packed source took 56 MB and Node peak RSS reached 374 MB. The terminal HTML limit stays at 25,000 candles.
