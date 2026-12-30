@@ -75,7 +75,11 @@ def CompareStress(
     drawdown_left = drawdown_right = 0.0
     first_changed = None
 
+    count = 0
+
     for bar, (before, after) in enumerate(paired):
+        count += 1
+
         if first_changed is None and _OHLCV.pack(*before) != _OHLCV.pack(*after):
             if bar < boundary:
                 raise RuntimeError(f"OHLCV diverged before an effective intervention at bar {bar}")
@@ -86,6 +90,9 @@ def CompareStress(
         high_right = max(high_right, after[3])
         drawdown_left = max(drawdown_left, 1 - before[3] / high_left)
         drawdown_right = max(drawdown_right, 1 - after[3] / high_right)
+
+    if count != baseline.horizon:
+        raise RuntimeError(f"paired generation yielded {count} of {baseline.horizon} bars")
 
     if original.digest() != modified.digest():
         raise RuntimeError("paired innovation traces diverged")

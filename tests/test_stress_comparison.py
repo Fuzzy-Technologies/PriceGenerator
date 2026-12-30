@@ -99,3 +99,19 @@ def test_RevealDrawDriftEvenIfTheShockMasksIt(monkeypatch, damage):
 
     with pytest.raises(RuntimeError, match="diverged"):
         CompareStress(_Plan(), _Plan(EventSpec("opening_gap", 37, -.2)))
+
+
+def test_RejectEqualTruncationOfBothPaths(monkeypatch):
+    """Equal digests and a matching prefix cannot certify two short runs."""
+
+    from pricegenerator.scenarios import stress
+
+    def Truncated(*args, **kwargs):
+        """Stop after one complete batch on each side."""
+
+        yield next(GenerateWavesBatches(*args, **kwargs))
+
+    monkeypatch.setattr(stress, "GenerateWavesBatches", Truncated)
+
+    with pytest.raises(RuntimeError, match="yielded 1 of 77"):
+        CompareStress(_Plan(), _Plan(), baseline_chunk_size=1, stressed_chunk_size=1)
