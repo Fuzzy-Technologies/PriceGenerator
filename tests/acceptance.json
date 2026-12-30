@@ -1,7 +1,8 @@
 {
   "deferred": {
     "research.realism": "Model calibration, holdout realism claims and research-only metrics remain in the dedicated evidence suite (ADR-0005).",
-    "workbench.native": "Physical terminals and timed keyboard sessions belong to #270 and #339."
+    "workbench.native": "Physical terminals and timed keyboard sessions belong to #270.",
+    "workbench.ssh-remote": "Windows Terminal over OpenSSH to an authorized Linux candidate is unverified. Follow docs/workbench-ssh.md (#339)."
   },
   "cases": [
     {
@@ -316,6 +317,20 @@
       "expected": "Fallback explains why graphics are disabled and retains the last text plot row and legend.",
       "nodes": [
         "tests/test_workbench.py::test_PNGPreviewFallback"
+      ]
+    },
+    {
+      "id": "workbench.offline-pty",
+      "interface": "workbench",
+      "profile": "posix-pty",
+      "actions": ["f2:preview", "Resize", "ctrl+q:request_quit"],
+      "inputs": "Seed 42, 160 one-minute regime_v3 PCG64 candles in an offline POSIX PTY. Exercise affirmative, negative and unanswered DA queries and NO_COLOR.",
+      "expected": "Check emitted Sixel raster or text fallback, bounded startup and F2, resize in both directions and clean restoration of the input and screen modes.",
+      "nodes": [
+        "tests/test_workbench_pty.py::test_PNGPreviewOfflinePTY[sixel]",
+        "tests/test_workbench_pty.py::test_PNGPreviewOfflinePTY[unsupported]",
+        "tests/test_workbench_pty.py::test_PNGPreviewOfflinePTY[unanswered]",
+        "tests/test_workbench_pty.py::test_PNGPreviewOfflinePTY[no-color]"
       ]
     },
     {
