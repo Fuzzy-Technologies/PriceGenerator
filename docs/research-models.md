@@ -151,3 +151,51 @@ provenance, sample-size/dependence reasoning, tail/dependence checks and
 review of failed metrics. These workflows provide those evidence surfaces;
 they do not treat a familiar model name or a passing synthetic fixture as
 scientific validation.
+
+## Decision on correlated returns for 2.4
+
+**Keep both modes experimental.** The pair experiment supports continued
+basket research. Neither experiment establishes a supported generator or a
+promised sample correlation. Both measure Pearson correlation of consecutive
+close-to-close log returns with both UTC endpoints matched. On a missing
+session, only five of seven source intervals and six target intervals matched.
+Flat inputs cannot establish correlation.
+
+The frozen eight seeds in `FiveYearDailyProtocol()` each used 2,048 synthetic
+intervals. The ranges below are empirical fifth and 95th percentiles over
+seeds. They describe path variation on one design.
+
+| Experiment      | Target | Median  | Range              | Maximum absolute error |
+| --------------- | -----: | ------: | -----------------: | ---------------------: |
+| Fixed reference | 0.70   | 0.6986  | 0.6818 to 0.7128   | 0.0208                 |
+| Joint pair      | −0.65  | −0.6439 | −0.6515 to −0.6332 | 0.0172                 |
+| Joint pair      | 0      | 0.0123  | −0.0111 to 0.0496  | 0.0562                 |
+| Joint pair      | 0.70   | 0.7069  | 0.6877 to 0.7160   | 0.0169                 |
+
+The error column rounds up to four decimal places.
+
+**Fixed reference (#284).** Keep this as a conditional experiment. The
+first path is observed, so exclude these runs from independent evaluation.
+The reference uses PCG64 seed 284, Gaussian increments with mean 0.0001 and
+standard deviation 0.01, and initial close 100. Maximum absolute shifts in
+mean and population standard deviation were below 0.000235 and 0.000116.
+Exact replay requires the same history bytes, schedules, protocol, environment
+and generated path digests. Revisit after a frozen independent study of
+heavy tails, calendar gaps and error across history lengths.
+
+**Joint pair (#286).** Continue to three instruments under #309. The two
+Gaussian series used IDs SYNTH-A and SYNTH-B, means 0.0003 and −0.0002,
+and standard deviations 0.012 and 0.018. Maximum absolute shifts in mean,
+population standard deviation and return quantiles stayed below 0.000752,
+0.000637 and 0.002230. Caller order preserved all eight exact replays for
+each target. Replay binds the sorted instrument identities, factor and
+residual stream versions, calendar union, protocol, environment and digests.
+A changed schedule requires a new experiment. Before considering wider use,
+freeze error budgets for varied horizons, test marginal tails with non-Gaussian
+innovations, and verify exact OHLCV replay under common and isolated shocks.
+
+After combining both experiments, run
+`python tools/validate.py tests/test_conditional_returns.py tests/test_joint_returns.py`
+for the alignment, degeneracy and replay controls. The measurements and
+source revisions are recorded in [#369](https://github.com/Fuzzy-Technologies/PriceGenerator/pull/369)
+and [#372](https://github.com/Fuzzy-Technologies/PriceGenerator/pull/372).
