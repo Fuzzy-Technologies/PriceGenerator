@@ -228,6 +228,39 @@
       ]
     },
     {
+      "id": "python.standalone-scenario",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["GenerationConfig", "Generate", "ValidateOHLCV", "ReadCSV", "WriteCSV", "CreateManifest", "Replay", "GenerateChunks", "WriteCSVChunks"],
+      "inputs": "Fresh standalone script, two RNG engines, seed zero, seven UTC minute candles and the matching launcher configuration.",
+      "expected": "Public CSV bytes agree with streaming and the CLI for each engine. Saved manifests replay exactly. Invalid geometry preserves the previous file and valid retry succeeds.",
+      "nodes": [
+        "tests/test_public_python.py::test_StandalonePythonScenarioMatchesBothCliEngines"
+      ]
+    },
+    {
+      "id": "python.standalone-diagnostics",
+      "interface": "python",
+      "profile": "base",
+      "actions": ["Analyze", "Indicators", "Compare", "RunEnsemble", "CreateEnsembleManifest", "ReplayEnsemble", "Chart"],
+      "inputs": "Hand-checkable hourly data with a 50% drawdown and two activity scales, plus a three-path flat ensemble.",
+      "expected": "Known drawdown and SMA warm-up values, defined comparison decisions and exact ensemble replay. Offline HTML retains timestamps, candles and aligned indicator values.",
+      "nodes": [
+        "tests/test_public_python.py::test_StandalonePythonDiagnostics"
+      ]
+    },
+    {
+      "id": "python.standalone-missing-extra",
+      "interface": "python",
+      "profile": "core",
+      "actions": ["missing-raster-extra"],
+      "inputs": "Standalone Python export in a genuine core-only installation.",
+      "expected": "PNG raises an actionable ImportError and writes no file. The same candles export successfully with built-in SVG.",
+      "nodes": [
+        "tests/test_public_python.py::test_StandalonePythonCoreReportsMissingExtra"
+      ]
+    },
+    {
       "id": "workbench.keyboard",
       "interface": "workbench",
       "profile": "terminal",
