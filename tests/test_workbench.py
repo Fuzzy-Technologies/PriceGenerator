@@ -809,3 +809,58 @@ def test_MillionCandleTerminalSmoke(tmp_path, monkeypatch, capsys) -> None:
 
     with (tmp_path / "scenario.csv").open(encoding="utf-8") as stream:
         assert sum(1 for _ in stream) == 1_000_002, "expected one header and exactly 1,000,001 candles"
+
+
+@TERMINAL
+def test_WaveKeyboardRecoveryAndReflow(tmp_path, monkeypatch):
+    """Move from a valid preview through a broken reference and return without losing work."""
+
+    from textual.widgets import Input, Static
+
+    from pricegenerator.workbench.app import WaveLayoutTrial
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    async def Check():
+        """Use visible status, selection and measured rows as completion signals."""
+
+        async with WaveLayoutTrial().run_test(size=(80, 24)) as pilot:
+            app = pilot.app
+
+            def Screen():
+                """Inspect the same clipped cells as a terminal user."""
+
+                return "\n".join(strip.text for strip in app.screen._compositor.render_strips(app.size))
+
+            await _WaitFor(pilot, lambda: "48 of 300 calculated" in Screen())
+            assert "Wave editor · Compact" in Screen() and "F8 Fit" in Screen()
+            await pilot.press("down", "f1")
+            await pilot.press("escape")
+            assert app.focused.id == "trial-phase-list"
+            await pilot.press("p")
+            app.screen.query_one("#wave-source", Input).value = "up:37,down:21,sideways:19"
+            await pilot.press("enter")
+            await _WaitFor(pilot, lambda: "77 bars" in Screen() and "F2 previews this scenario" in Screen())
+            assert "48 of 300" not in Screen()
+            await pilot.press("f2")
+            await _WaitFor(pilot, lambda: "48 of 77 calculated" in Screen())
+            before = app._draft.Snapshot()
+            await pilot.press("f8")
+            app.screen.query_one("#fit-reference", Input).value = "missing.csv"
+            await pilot.press("enter")
+            await _WaitFor(pilot, lambda: "Fit failed" in str(app.query_one("#trial-status", Static).content))
+            assert "48 of 77 calculated" in Screen() and app._draft.Snapshot().spec == before.spec
+            assert app.focused.id == "trial-phase-list"
+            await pilot.resize_terminal(120, 32)
+            await _WaitFor(pilot, lambda: "Wave editor · Split" in Screen())
+            await pilot.press("f7")
+            await _WaitFor(pilot, lambda: "Wave editor · Compact" in Screen())
+            await pilot.press("f3")
+            await _WaitFor(pilot, lambda: "Saved waves.csv" in Screen())
+            assert (tmp_path / "waves.json").is_file()
+            assert len((tmp_path / "waves.csv").read_bytes().splitlines()) == 78
+            assert not (tmp_path / "missing.csv").exists()
+            await pilot.press("ctrl+q")
+
+    asyncio.run(Check())
