@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import replace
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -145,7 +146,7 @@ def RunInstalledCLI(directory, arguments):
     """Run the installed CLI in an isolated output directory."""
 
     result = subprocess.run([sys.executable, "-I", "-m", "pricegenerator", *arguments],
-                            cwd=directory, capture_output=True, text=True, check=False)
+                            cwd=directory, capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, f"Installed CLI failed: {arguments}: {result.stderr}"
 
 
@@ -274,13 +275,14 @@ def SmokeInstalledArtifact(mode):
         api_csv = output_directory / "api.csv"
         WriteCSV(prices, api_csv)
         assert len(ReadCSV(api_csv)) == 8, "Installed CSV round trip lost rows"
-        commands = ([sys.executable, "-I", "-m", "pricegenerator"],
-                    [str(Path(sys.executable).with_name("pricegenerator"))])
-
-        for command in commands:
-            result = subprocess.run([*command, "--help"], cwd=temporary, capture_output=True, text=True, check=False)
-            assert result.returncode == 0, f"Installed CLI entry point failed: {result.stderr}"
-            assert "generate" in result.stdout and "replay" in result.stdout, "Modern CLI commands are missing"
+        console = Path(sys.executable).with_name("pricegenerator.exe" if os.name == "nt" else "pricegenerator")
+        result = subprocess.run(
+            [console, "validate", str(api_csv), "--timeframe-seconds", "3600", "--no-gaps"],
+            cwd=temporary, capture_output=True, text=True, timeout=30, check=False,
+        )
+        assert result.returncode == 0 and not result.stderr, f"Installed console failed to validate API data: {result.stderr}"
+        validation = json.loads(result.stdout)
+        assert validation["valid"] and validation["rows"] == 8, "Installed console misread the public API's CSV"
 
         cli_csv = output_directory / "cli.csv"
         manifest = output_directory / "scenario.json"
