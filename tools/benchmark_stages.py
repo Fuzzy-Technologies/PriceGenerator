@@ -70,11 +70,29 @@ def Main():
     parser.add_argument("--source-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--sizes", type=int, nargs="+", default=(1_000, 10_000))
     parser.add_argument("--seed", type=int, default=0)
+    modes = ("legacy", "single", "transitions")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--scenarios", choices=modes, nargs="+", help="time generation, F2 and CSV in isolated processes")
+    group.add_argument("--scenario-sample", choices=modes, help=argparse.SUPPRESS)
+    parser.add_argument("--repetitions", type=int, default=3)
     arguments = parser.parse_args()
     source_root = arguments.source_root.resolve()
     sys.path.insert(0, str(source_root))
 
     for rows in arguments.sizes:
+        if arguments.scenarios or arguments.scenario_sample:
+            from benchmark_scenarios import Repeated, Sample
+
+            if arguments.scenario_sample:
+                print(json.dumps(Sample(arguments.scenario_sample, rows, arguments.seed, source_root), allow_nan=False))
+
+            else:
+                for mode in arguments.scenarios:
+                    result = Repeated(Path(__file__).resolve(), mode, rows, arguments.seed, source_root, arguments.repetitions)
+                    print(json.dumps(result, allow_nan=False), flush=True)
+
+            continue
+
         for record in MeasureStages(rows, arguments.seed, source_root):
             print(json.dumps(record, allow_nan=False))
 
