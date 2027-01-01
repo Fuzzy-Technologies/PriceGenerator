@@ -36,6 +36,12 @@ python -m pricegenerator chart candles.csv --analysis --output chart.html --view
 
 Use the wheel or box zoom to inspect an interval. **Export PNG** saves the visible chart and overlays. Direct static export to PNG/JPEG needs `pricegenerator[export]`. A static export with `--analysis` includes the statistics under the plot. SVG and offline HTML work with the base installation.
 
+### Volume scale
+
+In offline HTML, **Volume scale** defaults to **Auto**. Select **Linear** for proportional bar heights or **Logarithmic** to see ordinary bars alongside a spike. The volume pane and exported PNG show the active scale. A manual choice stays active after zooming, panning, changing the theme or indicators, and resetting the view.
+
+Auto compares the largest positive volume in the visible window with the 90th percentile of positive volumes. It switches to logarithmic at a ratio of 20 or more, and returns to linear below 10 or when fewer than 10 positive bars are visible. The logarithmic transform leaves zero at zero. Hover over a candle to see its original volume, including fractional values. The CSV and the data embedded in HTML keep the original units and values.
+
 ### One million candles at two scales
 
 An offline study uses up to 1,000 buckets per view. Each bucket preserves the first open, highest high, lowest low, final close and sum of whole activity counts. Its SMA 20 is the last source reading, including warmup gaps. Zooming to 250 candles restores the original samples.

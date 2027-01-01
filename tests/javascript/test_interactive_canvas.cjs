@@ -184,3 +184,45 @@ test("theme switching keeps the zoom and selected indicators and redraws export 
         controller.Dispose();
     }
 });
+
+test("volume spikes remain present while ordinary bars and the scale label render into PNG", async () => {
+    const harness = CreateHarness();
+    const spec = {...Spec(160), width: 1280, height: 760};
+    spec.candles.forEach((candle, index) => {candle.volume = 2000 + index;});
+    spec.candles[158].volume = 3982858;
+    spec.stress = spec.candles.map(() => [0.5, 1, 1]);
+    spec.pressure = spec.candles.map(() => [0, 0, 0]);
+    const controller = await adapter.Mount(harness.Canvas(spec.width, spec.height), spec, theme, branding,
+        null, {textContent: ""}, harness.runtime, harness.environment);
+    try {
+        const chart = controller.chart;
+        const bars = () => chart.getModel().getSeriesByIndex(1).getData();
+        const height = (index) => Math.abs(bars().getItemLayout(index).height);
+        assert.equal(controller.volumeMode, "logarithmic");
+        assert.ok(height(12) > 20 && height(158) > height(12));
+        const ordinary = bars().getItemLayout(12);
+        const region = {x: ordinary.x + 1, y: ordinary.y - 20, width: ordinary.width - 2, height: 15};
+        const logarithmic = await harness.DecodePNG(controller.ExportPNG());
+        controller.SetVolumeScale("linear");
+        assert.ok(height(12) < 1 && height(158) > 50);
+        const linear = await harness.DecodePNG(controller.ExportPNG());
+        assert.ok(Differences(logarithmic, linear, region) > 50, "An ordinary bar must occupy real PNG pixels above the baseline");
+
+        controller.SetVolumeScale("auto");
+        const label = chart.getOption().graphic[0].elements.find(({id}) => id === "volume-scale-label");
+        assert.equal(label.style.text, "Volume (logarithmic)");
+        chart.setOption({graphic: [{id: "volume-scale-label", $action: "remove"}]});
+        const withoutLabel = await harness.DecodePNG(controller.ExportPNG());
+        assert.ok(Differences(logarithmic, withoutLabel, {...label.style, width: 140, height: 14}) > 50,
+            "The effective scale must be visible in the exported image");
+
+        controller.Resize();
+        chart.dispatchAction({type: "dataZoom", start: 0, end: 90});
+        assert.equal(controller.volumeMode, "linear");
+        assert.ok(Math.abs(bars().getItemLayout(12).height) > 20, "Ordinary bars stay visible without the spike");
+        controller.Reset();
+        assert.equal(controller.volumeMode, "logarithmic");
+    } finally {
+        controller.Dispose();
+    }
+});

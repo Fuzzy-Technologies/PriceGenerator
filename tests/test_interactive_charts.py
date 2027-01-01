@@ -101,6 +101,8 @@ def test_OfflineDocumentEmbedsRuntimeBrandingAndLicenses() -> None:
     assert "Microsoft Corporation" in notices and "Apache Software Foundation" in notices
     assert "prefers-reduced-motion:reduce" in document
     assert "data-action=\"full\"" in document
+    assert any(tag == "select" and "data-volume-scale" in attributes for tag, attributes in parsed.tags)
+    assert [attrs["value"] for tag, attrs in parsed.tags if tag == "option"] == ["auto", "linear", "logarithmic"]
 
 
 @pytest.mark.parametrize("hostile", [

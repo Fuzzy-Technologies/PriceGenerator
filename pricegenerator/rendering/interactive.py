@@ -190,11 +190,12 @@ main {{max-width:{spec.width}px;margin:0 auto}}
 .fuzzy-pane button[aria-pressed="true"] {{background:var(--secondary);color:var(--background);font-weight:650}}
 .indicator-label {{margin:0 0 6px;color:var(--muted);font-size:.82rem;line-height:1.4}}
 .indicator-label strong {{color:var(--text);margin-right:6px}}
-button {{max-width:100%;overflow-wrap:anywhere;border:1px solid var(--grid);border-radius:7px;padding:6px 10px;
+button,select {{max-width:100%;overflow-wrap:anywhere;border:1px solid var(--grid);border-radius:7px;padding:6px 10px;
   background:var(--panel);color:var(--text);cursor:pointer;font:inherit;font-size:.86rem;line-height:1.35}}
-button:hover {{border-color:var(--accent)}}
-button:focus-visible,summary:focus-visible {{outline:2px solid var(--accent);outline-offset:2px}}
+button:hover,select:hover {{border-color:var(--accent)}}
+button:focus-visible,select:focus-visible,summary:focus-visible {{outline:2px solid var(--accent);outline-offset:2px}}
 button[aria-pressed="true"] {{border-color:var(--secondary);box-shadow:inset 0 -2px var(--secondary)}}
+.scale-control {{display:flex;align-items:center;gap:6px;font-size:.86rem}}
 .hint,footer {{margin:8px 0;color:var(--muted);font-size:.82rem;line-height:1.5}}
 summary {{width:fit-content;max-width:100%;cursor:pointer;font-size:.86rem;font-weight:600}}
 .series-list {{margin-top:8px;color:var(--muted)}}
@@ -221,6 +222,13 @@ summary {{width:fit-content;max-width:100%;cursor:pointer;font-size:.86rem;font-
 <button type="button" data-action="full" title="Show all candles in this series.">Full range</button>
 <button type="button" data-action="export" title="Save the current chart view as an image.">Export PNG</button>
 <button type="button" data-action="theme" title="Switch the chart and controls between dark and light.">{theme_label}</button>
+<label class="scale-control">Volume scale
+<select data-volume-scale aria-controls="chart">
+<option value="auto" selected>Auto</option>
+<option value="linear">Linear</option>
+<option value="logarithmic">Logarithmic</option>
+</select>
+</label>
 </div>
 <div class="indicator-controls" data-indicators{indicators_hidden}>
 <p class="indicator-label"><strong>Indicators</strong> Choose a group to show or hide its overlays.</p>

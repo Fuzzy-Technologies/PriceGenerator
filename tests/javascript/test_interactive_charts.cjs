@@ -397,13 +397,19 @@ test("accessible buttons wire real actions and group names stay plain text", () 
     const buttons = ["pan", "box", "reset", "full", "export", "stress", "pressure"].map(Element);
     const groups = Element();
     const series = Element();
-    const selectors = {"[data-groups]": groups, "[data-series]": series, '[data-action="box"]': buttons[1]};
+    const volumeScale = Element();
+    const selectors = {"[data-groups]": groups, "[data-series]": series, "[data-volume-scale]": volumeScale,
+        '[data-action="box"]': buttons[1]};
     const controls = {querySelectorAll: () => buttons, querySelector: (selector) => selectors[selector]};
     const created = [];
     environment.document = {createElement: (name) => {const element = Element();
         element.tagName = name; created.push(element); return element;}};
     const status = Element();
     adapter.AttachControls(controller, controls, status, environment);
+    volumeScale.value = "logarithmic";
+    volumeScale.listeners.get("change")();
+    assert.equal(controller.volumeMode, "logarithmic");
+    assert.equal(status.textContent, "Volume scale: logarithmic.");
     buttons[6].click();
     assert.equal(buttons[5].attributes["aria-pressed"], "false");
     assert.equal(buttons[6].attributes["aria-pressed"], "true");
@@ -427,6 +433,7 @@ test("accessible buttons wire real actions and group names stay plain text", () 
     assert.equal(controller.Selected().__pg_overlay_sma, true);
     buttons[2].click();
     assert.equal(controller.Selected().__pg_overlay_sma, false);
+    assert.equal(controller.volumeMode, "logarithmic");
     assert.equal(buttons[5].attributes["aria-pressed"], "true");
     assert.equal(buttons[6].attributes["aria-pressed"], "false");
     buttons[4].click();
@@ -435,6 +442,7 @@ test("accessible buttons wire real actions and group names stay plain text", () 
     assert.equal(status.textContent, "PNG exported.");
     controller.Dispose();
     assert.ok(buttons.every((button) => button.listeners.size === 0));
+    assert.equal(volumeScale.listeners.size, 0);
 });
 
 
@@ -449,9 +457,115 @@ test("tooltips format count and fractional volume without full-series guide clut
         seriesName: "__pg_overlay_close-max"}]);
     assert.match(tooltip(0), /2026-01-01 00:00:00 UTC/);
     assert.match(tooltip(0), /Volume 1,286/);
-    assert.match(tooltip(1), /Volume 1286\.2482$/);
+    assert.match(tooltip(1), /Volume 1286\.2482371783417$/);
     assert.doesNotMatch(tooltip(0), /Maximum close/);
     assert.equal(options.yAxis[1].minInterval, 0);
     spec.candles[1].volume = 1;
     assert.equal(adapter.BuildOptions(spec, theme, branding, 1280, 760).yAxis[1].minInterval, 1);
+});
+
+test("volume autoscale follows the visible window with hysteresis and an independent manual override", () => {
+    const spec = Spec(40);
+    spec.candles.forEach((candle) => {candle.volume = 100;});
+    spec.candles[10].volume = 900;
+    spec.candles[22].volume = 1500;
+    spec.candles[38].volume = 2500;
+    spec.stress = spec.candles.map(() => [0.5, 1, 1]);
+    spec.pressure = spec.candles.map(() => [0, 0, 0]);
+    const chart = NewChart(spec);
+    const environment = {...Environment(), document: {createElement: () => Canvas()}};
+    const controller = adapter.CreateController(chart, spec, theme, branding, {}, environment);
+    const time = (index) => Date.parse(spec.candles[index].datetime);
+    const zoomTo = (end) => chart.dispatchAction({type: "dataZoom", startValue: time(0), endValue: time(end)});
+    const volume = () => chart.getOption().series[1].data;
+    const window = () => chart.getOption().dataZoom[0].endValue;
+    const label = () => chart.getOption().graphic[0].elements.find(({id}) => id === "volume-scale-label").style.text;
+    try {
+        assert.equal(controller.volumeMode, "logarithmic");
+        assert.equal(label(), "Volume (logarithmic)");
+        assert.equal(volume()[38].value[1], Math.log1p(2500));
+        assert.equal(chart.getOption().yAxis[1].axisPointer.label.formatter({value: Math.log1p(2500)}), "2,500");
+        zoomTo(27);
+        assert.equal(controller.volumeMode, "logarithmic", "15× retains logarithmic mode");
+        zoomTo(18);
+        assert.equal(controller.volumeMode, "linear", "9× returns to linear");
+        assert.equal(volume()[10].value[1], 900);
+        zoomTo(27);
+        assert.equal(controller.volumeMode, "linear", "15× retains linear mode");
+        assert.equal(controller.PreviousZoom(), true);
+        assert.equal(window(), time(18));
+        assert.equal(controller.PreviousZoom(), true);
+        assert.equal(window(), time(27));
+        controller.FullRange();
+        assert.equal(controller.volumeMode, "logarithmic");
+
+        zoomTo(18);
+        controller.ToggleGroup("Trend");
+        controller.SetVolumeScale("logarithmic");
+        controller.SetFuzzyMode("pressure");
+        controller.SetTheme({...theme, background: "#ffffff"});
+        controller.Resize();
+        assert.equal(controller.volumeMode, "logarithmic");
+        assert.equal(controller.fuzzyMode, "pressure");
+        assert.equal(controller.Selected().__pg_overlay_sma, true);
+        assert.equal(window(), time(18));
+        assert.equal(label(), "Volume (logarithmic)");
+        assert.equal(volume()[10].value[1], Math.log1p(900));
+        for (const axis of [1, 2]) {
+            assert.equal(chart.convertToPixel({xAxisIndex: axis}, time(10)), chart.convertToPixel({xAxisIndex: 0}, time(10)));
+        }
+        controller.SetVolumeScale("linear");
+        controller.Reset();
+        assert.equal(controller.volumeMode, "linear", "Reset keeps the manual override even when the spike returns");
+        assert.equal(label(), "Volume (linear)");
+        assert.equal(volume()[38].value[1], 2500);
+        assert.equal(controller.fuzzyMode, "stress");
+        assert.equal(controller.Selected().__pg_overlay_sma, false);
+        controller.SetVolumeScale("auto");
+        assert.equal(controller.volumeMode, "logarithmic");
+        assert.equal(volume()[38].value[1], Math.log1p(2500));
+    } finally {
+        controller.Dispose();
+    }
+});
+
+test("volume scale handles zero, short, sparse, fractional, ordinary and multiple-spike input", () => {
+    const cases = [
+        {name: "all zero", values: Array(20).fill(0), automatic: "linear"},
+        {name: "sparse", values: [...Array(18).fill(0), 0.125, 100000], automatic: "linear"},
+        {name: "short", values: [0.125], automatic: "linear"},
+        {name: "ordinary", values: Array.from({length: 40}, (_, index) => 100 + index), automatic: "linear"},
+        {name: "fractional", values: [...Array(18).fill(0.00125), 0, 12.5], automatic: "logarithmic"},
+        {name: "two spikes", values: [...Array(18).fill(0.25), 6, 12], automatic: "logarithmic"},
+        {name: "sustained high volume", values: [...Array(18).fill(0.25), 6, 8, 12], automatic: "linear"},
+        {name: "extreme fractional", values: [...Array(19).fill(1e-300), 1e308], automatic: "logarithmic"},
+    ];
+    for (const {name, values, automatic} of cases) {
+        const spec = Spec(values.length);
+        if (values.length < 2) spec.markers = [];
+        values.forEach((value, index) => {spec.candles[index].volume = value;});
+        const chart = NewChart(spec);
+        const controller = adapter.CreateController(chart, spec, theme, branding, {}, Environment());
+        try {
+            assert.equal(controller.volumeMode, automatic, name);
+            controller.SetVolumeScale("logarithmic");
+            assert.equal(controller.volumeMode, "logarithmic", name);
+            const options = chart.getOption();
+            const data = chart.getModel().getSeriesByIndex(1).getData();
+            assert.equal(data.count(), values.length, name);
+            assert.equal(options.yAxis[1].axisLabel.formatter(0), "0", name);
+            for (const [index, raw] of values.entries()) {
+                const plotted = options.series[1].data[index].value[1];
+                assert.ok(Number.isFinite(plotted) && (raw === 0 ? plotted === 0 : plotted > 0), name);
+                assert.ok(Number.isFinite(data.getItemLayout(index).height), name);
+                if (raw === 0) assert.equal(Math.abs(data.getItemLayout(index).height), 0, name);
+                assert.equal(spec.candles[index].volume, raw, name);
+                const tooltip = options.tooltip[0].formatter([{axisValue: Date.parse(spec.candles[index].datetime)}]);
+                const displayed = Number(tooltip.split("Volume ").at(-1).replaceAll(",", ""));
+                assert.equal(displayed, raw, name);
+            }
+        } finally {
+            controller.Dispose();
+        }
+    }
 });
