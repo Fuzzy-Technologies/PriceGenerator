@@ -206,3 +206,16 @@ def test_GeometricPricesKeepConstantLogReturns(tmp_path, factor):
     profile = ProfileTrainingWindow(ReadReference(_Write(tmp_path / "geometric.csv", *rows)))
     assert profile.close_log_return.population_stddev == profile.body_log_return.population_stddev == 0
     assert profile.consecutive_body_correlation.estimate.value is None
+
+
+@pytest.mark.parametrize("factor", (1.0, 1.5))
+@pytest.mark.parametrize("direction", (1, -1))
+def test_ExtremeConstantRatioPreservesZeroVolatility(tmp_path, direction, factor):
+    """Compare two equal price ratios outside the normal binary64 range."""
+
+    closes = [math.ldexp(factor ** index, power) for index, power in enumerate((-1070, -45, 980))][::direction]
+    rows = [f"2026-01-0{day}T00:00:00Z,{price},{price},{price},{price},1"
+            for day, price in enumerate(closes, 1)]
+    profile = ProfileTrainingWindow(ReadReference(_Write(tmp_path / "extreme.csv", *rows)))
+    assert profile.close_log_return.mean == pytest.approx(direction * (1025 * math.log(2) + math.log(factor)))
+    assert profile.close_log_return.population_stddev == 0.0
