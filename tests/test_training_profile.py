@@ -219,3 +219,14 @@ def test_ExtremeConstantRatioPreservesZeroVolatility(tmp_path, direction, factor
     profile = ProfileTrainingWindow(ReadReference(_Write(tmp_path / "extreme.csv", *rows)))
     assert profile.close_log_return.mean == pytest.approx(direction * (1025 * math.log(2) + math.log(factor)))
     assert profile.close_log_return.population_stddev == 0.0
+
+
+def test_SubnormalThirdsHaveZeroDispersion(tmp_path):
+    """Avoid rounding the halfway cutoff when the denominator has an odd significand."""
+
+    closes = [factor * math.ulp(0.0) for factor in (9, 3, 1)]
+    rows = [f"2026-01-0{day}T00:00:00Z,{price},{price},{price},{price},1"
+            for day, price in enumerate(closes, 1)]
+    profile = ProfileTrainingWindow(ReadReference(_Write(tmp_path / "thirds.csv", *rows)))
+    assert profile.close_log_return.mean == pytest.approx(-math.log(3.0))
+    assert profile.close_log_return.population_stddev == 0.0

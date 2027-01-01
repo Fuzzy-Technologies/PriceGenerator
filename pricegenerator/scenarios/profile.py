@@ -91,7 +91,9 @@ def _LogRatio(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
     """Preserve small moves without overflowing the ratio at a wide price scale."""
 
     difference = numerator - denominator
-    nearby = np.abs(difference) <= denominator / 2
+    # Halving an odd subnormal price can round up. Compare the distance without halving.
+    distance = np.abs(difference)
+    nearby = (distance <= numerator) & (distance <= denominator - distance)
 
     with np.errstate(over="ignore", under="ignore"):
         ratio = numerator / denominator
