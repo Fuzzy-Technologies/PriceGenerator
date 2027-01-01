@@ -77,7 +77,9 @@ def _Returns(closing: np.ndarray) -> np.ndarray:
 
     before, after = closing[:-1], closing[1:]
     difference = after - before
-    nearby = np.abs(difference) <= before / 2
+    # Halving an odd subnormal price can round up. Compare the distance without halving.
+    distance = np.abs(difference)
+    nearby = (distance <= after) & (distance <= before - distance)
 
     with np.errstate(over="ignore", under="ignore"):
         ratio = after / before

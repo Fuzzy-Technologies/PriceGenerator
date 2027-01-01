@@ -141,3 +141,13 @@ def test_ExtremeConstantRatioCannotSupplyCorrelation(tmp_path, direction, factor
 
     with pytest.raises(ValueError, match="zero variance"):
         EvaluateConditional(reference, FiveYearDailyProtocol(), minimum_pairs=2)
+
+
+def test_SubnormalThirdsCannotSupplyCorrelation(tmp_path):
+    """Reject identical returns even when halving the previous close would round upward."""
+
+    closes = np.ldexp([9.0, 3.0, 1.0], -1074)
+    reference = _Reference(tmp_path / "thirds.csv", closes)
+
+    with pytest.raises(ValueError, match="zero variance"):
+        EvaluateConditional(reference, FiveYearDailyProtocol(), minimum_pairs=2)
