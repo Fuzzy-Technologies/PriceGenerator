@@ -129,3 +129,15 @@ def test_GeometricPricesCannotSupplyCorrelation(tmp_path, factor):
 
     with pytest.raises(ValueError, match="zero variance"):
         EvaluateConditional(reference, FiveYearDailyProtocol())
+
+
+@pytest.mark.parametrize("factor", (1.0, 1.5))
+@pytest.mark.parametrize("direction", (1, -1))
+def test_ExtremeConstantRatioCannotSupplyCorrelation(tmp_path, direction, factor):
+    """Reject identical log returns even if their price ratios overflow or underflow."""
+
+    closes = np.ldexp([1.0, factor, factor ** 2], [-1070, -45, 980])[::direction]
+    reference = _Reference(tmp_path / "extreme.csv", closes)
+
+    with pytest.raises(ValueError, match="zero variance"):
+        EvaluateConditional(reference, FiveYearDailyProtocol(), minimum_pairs=2)
